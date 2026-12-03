@@ -1,9 +1,14 @@
 import { initializeApp } from "firebase/app";
 import {
+  createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
 } from "firebase/auth";
 import { doc, getDocFromServer, getFirestore } from "firebase/firestore";
 import firebaseConfig from "../firebase-applet-config.json";
@@ -19,6 +24,33 @@ googleProvider.setCustomParameters({
 
 export async function signInWithGooglePopup() {
   return signInWithPopup(auth, googleProvider);
+}
+
+export async function registerUserWithEmail(
+  fullName: string,
+  email: string,
+  password: string
+) {
+  const credential = await createUserWithEmailAndPassword(auth, email, password);
+  const trimmedName = fullName.trim().slice(0, 80);
+  if (trimmedName) {
+    await updateProfile(credential.user, { displayName: trimmedName });
+  }
+  await sendEmailVerification(credential.user);
+  return credential;
+}
+
+export async function loginUserWithEmail(email: string, password: string) {
+  return signInWithEmailAndPassword(auth, email, password);
+}
+
+export async function sendPasswordReset(email: string) {
+  return sendPasswordResetEmail(auth, email);
+}
+
+export async function resendCurrentUserVerification() {
+  if (!auth.currentUser) return;
+  await sendEmailVerification(auth.currentUser);
 }
 
 export async function signOutFirebase() {

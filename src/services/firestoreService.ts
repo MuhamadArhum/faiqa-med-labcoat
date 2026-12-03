@@ -27,6 +27,7 @@ import type {
   OrderTrackingInfo,
   Product,
   PromoCodeRule,
+  UserProfile,
 } from "../types";
 import { calculateCartTotals } from "../utils/storeLogic";
 
@@ -45,8 +46,12 @@ export function generateFirestoreOrderId(): string {
   return `FM-${num}`;
 }
 
+/**
+ * Real-time subscription strictly to Firestore `/products`.
+ * Returns `[]` if Firestore has no products published yet — no dummy fallback.
+ */
 export function subscribeProducts(
-  onData: (products: Product[], fromFirestore: boolean) => void
+  onData: (products: Product[]) => void
 ): Unsubscribe {
   const path = "products";
   const q = query(
@@ -57,10 +62,6 @@ export function subscribeProducts(
   return onSnapshot(
     q,
     (snapshot) => {
-      if (snapshot.empty) {
-        onData(SEED_PRODUCTS, false);
-        return;
-      }
       const list: Product[] = snapshot.docs.map((docSnap) => {
         const d = docSnap.data();
         return {
@@ -81,7 +82,7 @@ export function subscribeProducts(
         };
       });
       list.sort((a, b) => b.popularity - a.popularity);
-      onData(list, true);
+      onData(list);
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, path);
@@ -102,6 +103,8 @@ export function subscribeOrders(
         const d = docSnap.data();
         return {
           id: String(d.id ?? docSnap.id),
+          customerUid:
+            typeof d.customerUid === "string" ? d.customerUid : null,
           createdAt: timestampToIso(d.createdAt),
           items: (Array.isArray(d.items) ? d.items : []) as CartItem[],
           customer: d.customer as CustomerDetails,
@@ -122,6 +125,121 @@ export function subscribeOrders(
       handleFirestoreError(error, OperationType.LIST, path);
     }
   );
+}
+
+/**
+ * Subscribe to a signed-in customer's own orders (sorted newest-first in JS
+ * to avoid requiring a composite Firestore index).
+ */
+export function subscribeCustomerOrders(
+  customerUid: string,
+  onData: (orders: Order[]) => void
+): Unsubscribe {
+  const path = "orders";
+  const q = query(
+    collection(db, path),
+    where("customerUid", "==", customerUid)
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: Order[] = snapshot.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: String(d.id ?? docSnap.id),
+          customerUid:
+            typeof d.customerUid === "string" ? d.customerUid : null,
+          createdAt: timestampToIso(d.createdAt),
+          items: (Array.isArray(d.items) ? d.items : []) as CartItem[],
+          customer: d.customer as CustomerDetails,
+          subtotalPKR: Number(d.subtotalPKR ?? 0),
+          discountPKR: Number(d.discountPKR ?? 0),
+          promoCode: typeof d.promoCode === "string" ? d.promoCode : null,
+          deliveryFeePKR: Number(d.deliveryFeePKR ?? 0),
+          totalPKR: Number(d.totalPKR ?? 0),
+          status: (d.status ?? "Pending") as OrderStatus,
+          ...(typeof d.adminNote === "string" && d.adminNote
+            ? { adminNote: d.adminNote }
+            : {}),
+        };
+      });
+      list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeUserProfile(
+  uid: string,
+  onData: (profile: UserProfile | null) => void
+): Unsubscribe {
+  const path = `users/${uid}`;
+  return onSnapshot(
+    doc(db, "users", uid),
+    (docSnap) => {
+      if (!docSnap.exists()) {
+        onData(null);
+        return;
+      }
+      const d = docSnap.data();
+      onData({
+        uid: String(d.uid ?? uid),
+        displayName: String(d.displayName ?? ""),
+        email: String(d.email ?? ""),
+        phone: String(d.phone ?? ""),
+        city: String(d.city ?? ""),
+        address: String(d.address ?? ""),
+        createdAt: timestampToIso(d.createdAt),
+      });
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export async function upsertUserProfileInFirestore(
+  uid: string,
+  profile: {
+    displayName: string;
+    email: string;
+    phone: string;
+    city: string;
+    address: string;
+  },
+  isNew: boolean
+): Promise<void> {
+  const path = `users/${uid}`;
+  const payload = {
+    uid,
+    displayName: profile.displayName.trim().slice(0, 80),
+    email: profile.email.trim().slice(0, 120),
+    phone: profile.phone.trim().slice(0, 20),
+    city: profile.city.trim().slice(0, 60),
+    address: profile.address.trim().slice(0, 300),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (isNew) {
+      await setDoc(doc(db, "users", uid), {
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(db, "users", uid), payload);
+    }
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      path
+    );
+  }
 }
 
 export function subscribePromoCodes(
@@ -201,7 +319,6 @@ export async function lookupPromoCodeFromFirestore(
     handleFirestoreError(error, OperationType.GET, path);
   }
 
-  // Fallback to default config promos before admin seeds promoCodes collection
   const builtIn = PROMO_CODES[normalized];
   if (builtIn) {
     return {
@@ -220,11 +337,13 @@ export async function placeOrderInFirestore({
   customer,
   promoCode,
   promoRule,
+  customerUid = null,
 }: {
   items: CartItem[];
   customer: CustomerDetails;
   promoCode: string | null;
   promoRule: PromoCodeRule | null;
+  customerUid?: string | null;
 }): Promise<Order> {
   const orderId = generateFirestoreOrderId();
   const totals = calculateCartTotals(items, promoCode, promoRule);
@@ -248,12 +367,13 @@ export async function placeOrderInFirestore({
     size: item.size,
     embroidery: item.embroidery.trim().slice(0, 40),
     quantity: Math.max(1, Math.min(50, Math.round(item.quantity))),
-    image: item.image.slice(0, 300),
+    image: item.image.slice(0, 500),
   }));
 
   const nowIso = new Date().toISOString();
   const orderDocPayload = {
     id: orderId,
+    customerUid: customerUid ?? null,
     items: cleanItems,
     customer: cleanCustomer,
     subtotalPKR: Math.round(totals.subtotalPKR),
@@ -298,6 +418,7 @@ export async function placeOrderInFirestore({
 
   return {
     id: orderId,
+    customerUid: customerUid ?? null,
     createdAt: nowIso,
     items: cleanItems,
     customer: cleanCustomer,
@@ -331,7 +452,9 @@ export async function lookupOrderTracking(
       status: d.status as OrderStatus,
       totalPKR: Number(d.totalPKR ?? 0),
       itemCount: Number(d.itemCount ?? 0),
-      itemsSummary: (Array.isArray(d.itemsSummary) ? d.itemsSummary : []) as OrderTrackingInfo["itemsSummary"],
+      itemsSummary: (Array.isArray(d.itemsSummary)
+        ? d.itemsSummary
+        : []) as OrderTrackingInfo["itemsSummary"],
       createdAt: timestampToIso(d.createdAt),
     };
   } catch (error) {
@@ -392,7 +515,7 @@ export async function upsertProductInFirestore(
     fabricNote: product.fabricNote.trim().slice(0, 140),
     colors: product.colors.slice(0, 6),
     sizes: product.sizes.slice(0, 8),
-    image: product.image.trim().slice(0, 300),
+    image: product.image.trim().slice(0, 500),
     popularity: Math.max(0, Math.min(1000, Math.round(product.popularity))),
     inStock: Boolean(product.inStock),
     ...(cleanBadge ? { badge: cleanBadge } : {}),
@@ -532,27 +655,27 @@ export async function removeAdminMemberInFirestore(uid: string): Promise<void> {
   }
 }
 
-export async function seedStorefrontToFirestore(): Promise<{
+/**
+ * Publishes the 6 starter FAIQORA MED garments + default promo codes into Firestore
+ * (only when those collections are empty). Does NOT insert dummy orders.
+ */
+export async function seedStarterCatalogToFirestore(): Promise<{
   productsAdded: number;
-  ordersAdded: number;
   promosAdded: number;
 }> {
   let productsAdded = 0;
-  let ordersAdded = 0;
   let promosAdded = 0;
 
   try {
-    const [existingProductsSnap, existingOrdersSnap, existingPromosSnap] =
-      await Promise.all([
-        getDocs(
-          query(
-            collection(db, "products"),
-            where("inStock", "in", [true, false])
-          )
-        ),
-        getDocs(collection(db, "orders")),
-        getDocs(collection(db, "promoCodes")),
-      ]);
+    const [existingProductsSnap, existingPromosSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, "products"),
+          where("inStock", "in", [true, false])
+        )
+      ),
+      getDocs(collection(db, "promoCodes")),
+    ]);
 
     const batch = writeBatch(db);
 
@@ -578,42 +701,6 @@ export async function seedStorefrontToFirestore(): Promise<{
       }
     }
 
-    if (existingOrdersSnap.empty) {
-      for (const ord of SEED_ORDERS) {
-        batch.set(doc(db, "orders", ord.id), {
-          id: ord.id,
-          items: ord.items,
-          customer: ord.customer,
-          subtotalPKR: ord.subtotalPKR,
-          discountPKR: ord.discountPKR,
-          promoCode: ord.promoCode,
-          deliveryFeePKR: ord.deliveryFeePKR,
-          totalPKR: ord.totalPKR,
-          status: ord.status,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        batch.set(doc(db, "orderTracking", ord.id), {
-          orderId: ord.id,
-          city: ord.customer.city,
-          paymentMethod: ord.customer.paymentMethod,
-          status: ord.status,
-          totalPKR: ord.totalPKR,
-          itemCount: ord.items.reduce((sum, i) => sum + i.quantity, 0),
-          itemsSummary: ord.items.map((item) => ({
-            name: item.name,
-            color: item.color,
-            size: item.size,
-            quantity: item.quantity,
-            pricePKR: item.pricePKR,
-          })),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        ordersAdded += 1;
-      }
-    }
-
     if (existingPromosSnap.empty) {
       for (const promo of Object.values(PROMO_CODES)) {
         batch.set(doc(db, "promoCodes", promo.code), {
@@ -629,12 +716,72 @@ export async function seedStorefrontToFirestore(): Promise<{
       }
     }
 
-    if (productsAdded > 0 || ordersAdded > 0 || promosAdded > 0) {
+    if (productsAdded > 0 || promosAdded > 0) {
       await batch.commit();
     }
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, "seedStorefront");
+    handleFirestoreError(error, OperationType.WRITE, "seedStarterCatalog");
   }
 
-  return { productsAdded, ordersAdded, promosAdded };
+  return { productsAdded, promosAdded };
+}
+
+/**
+ * Optional demo helper: seeds 4 sample orders if `/orders` is completely empty.
+ */
+export async function seedSampleOrdersToFirestore(): Promise<{
+  ordersAdded: number;
+}> {
+  let ordersAdded = 0;
+
+  try {
+    const existingOrdersSnap = await getDocs(collection(db, "orders"));
+    if (!existingOrdersSnap.empty) {
+      return { ordersAdded: 0 };
+    }
+
+    const batch = writeBatch(db);
+    for (const ord of SEED_ORDERS) {
+      batch.set(doc(db, "orders", ord.id), {
+        id: ord.id,
+        customerUid: null,
+        items: ord.items,
+        customer: ord.customer,
+        subtotalPKR: ord.subtotalPKR,
+        discountPKR: ord.discountPKR,
+        promoCode: ord.promoCode,
+        deliveryFeePKR: ord.deliveryFeePKR,
+        totalPKR: ord.totalPKR,
+        status: ord.status,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, "orderTracking", ord.id), {
+        orderId: ord.id,
+        city: ord.customer.city,
+        paymentMethod: ord.customer.paymentMethod,
+        status: ord.status,
+        totalPKR: ord.totalPKR,
+        itemCount: ord.items.reduce((sum, i) => sum + i.quantity, 0),
+        itemsSummary: ord.items.map((item) => ({
+          name: item.name,
+          color: item.color,
+          size: item.size,
+          quantity: item.quantity,
+          pricePKR: item.pricePKR,
+        })),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      ordersAdded += 1;
+    }
+
+    if (ordersAdded > 0) {
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, "seedSampleOrders");
+  }
+
+  return { ordersAdded };
 }

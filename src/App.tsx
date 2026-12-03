@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { AdminAuthGate } from "./components/AdminAuthGate";
 import { AdminDashboard } from "./components/AdminDashboard";
 import { CartDrawer } from "./components/CartDrawer";
+import { CustomerAccountModal } from "./components/CustomerAccountModal";
+import { CustomerAuthModal } from "./components/CustomerAuthModal";
 import { FloatingWhatsApp } from "./components/FloatingWhatsApp";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
@@ -9,7 +11,6 @@ import { Hero } from "./components/Hero";
 import { OrderTrackingModal } from "./components/OrderTrackingModal";
 import { ProductCatalog } from "./components/ProductCatalog";
 import { useFirebaseAuth } from "./context/FirebaseContext";
-import { SEED_PRODUCTS } from "./data/seedData";
 import {
   addAdminMemberInFirestore,
   deleteOrderInFirestore,
@@ -18,16 +19,20 @@ import {
   lookupPromoCodeFromFirestore,
   placeOrderInFirestore,
   removeAdminMemberInFirestore,
-  seedStorefrontToFirestore,
+  seedSampleOrdersToFirestore,
+  seedStarterCatalogToFirestore,
   subscribeAdmins,
+  subscribeCustomerOrders,
   subscribeOrders,
   subscribeProducts,
   subscribePromoCodes,
+  subscribeUserProfile,
   toggleProductStockInFirestore,
   updateOrderInFirestore,
   updateProductPriceInFirestore,
   upsertProductInFirestore,
   upsertPromoCodeInFirestore,
+  upsertUserProfileInFirestore,
 } from "./services/firestoreService";
 import type {
   AdminMember,
@@ -37,10 +42,10 @@ import type {
   GarmentColor,
   GarmentSize,
   Order,
-  OrderStatus,
   Product,
   PromoCodeRule,
   SortOption,
+  UserProfile,
 } from "./types";
 import {
   loadCart,
@@ -55,10 +60,12 @@ import { calculateCartTotals, createCartItemId } from "./utils/storeLogic";
 export default function App() {
   const { user, isAdmin, signOutUser } = useFirebaseAuth();
 
-  const [products, setProducts] = useState<Product[]>(SEED_PRODUCTS);
-  const [productsFromFirestore, setProductsFromFirestore] = useState(false);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [promoCodes, setPromoCodes] = useState<PromoCodeRule[]>([]);
   const [adminMembers, setAdminMembers] = useState<AdminMember[]>([]);
 
@@ -82,20 +89,40 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [trackingOrderId, setTrackingOrderId] = useState("");
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
 
   const handleViewChange = (view: "storefront" | "admin") => {
     setActiveView(view);
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   };
 
-  // Subscribe to public product catalog from Firestore
+  // Subscribe strictly to live Firestore `/products`
   useEffect(() => {
-    const unsub = subscribeProducts((list, fromFirestore) => {
+    const unsub = subscribeProducts((list) => {
       setProducts(list);
-      setProductsFromFirestore(fromFirestore);
+      setProductsLoading(false);
     });
     return () => unsub();
   }, []);
+
+  // Subscribe to signed-in customer's saved profile & My Orders
+  useEffect(() => {
+    if (!user) {
+      setUserProfile(null);
+      setCustomerOrders([]);
+      setAccountModalOpen(false);
+      return;
+    }
+
+    setAuthModalOpen(false);
+    const unsubProfile = subscribeUserProfile(user.uid, setUserProfile);
+    const unsubMyOrders = subscribeCustomerOrders(user.uid, setCustomerOrders);
+    return () => {
+      unsubProfile();
+      unsubMyOrders();
+    };
+  }, [user]);
 
   // Rehydrate stored promo rule on initial mount
   useEffect(() => {
@@ -228,6 +255,7 @@ export default function App() {
       customer,
       promoCode,
       promoRule: activePromoRule,
+      customerUid: user?.uid ?? null,
     });
     setRecentOrderIds((prev) => [
       created.id,
@@ -244,6 +272,12 @@ export default function App() {
     setTrackingOpen(true);
   };
 
+  const trackedOrderHints = isAdmin && orders.length > 0
+    ? orders.slice(0, 4).map((o) => o.id)
+    : customerOrders.length > 0
+    ? customerOrders.slice(0, 4).map((o) => o.id)
+    : recentOrderIds;
+
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#1E191B]">
       <Header
@@ -255,6 +289,9 @@ export default function App() {
         onSearchChange={setSearchQuery}
         cartCount={cartTotals.itemCount}
         isAdmin={isAdmin}
+        user={user}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenAccount={() => setAccountModalOpen(true)}
         onOpenCart={() => setCartOpen(true)}
         onOpenTracking={() => openTrackingWithId("")}
       />
@@ -265,6 +302,7 @@ export default function App() {
             <Hero />
             <ProductCatalog
               products={products}
+              loading={productsLoading}
               activeCategory={activeCategory}
               onSelectCategory={setActiveCategory}
               searchQuery={searchQuery}
@@ -272,6 +310,7 @@ export default function App() {
               sortBy={sortBy}
               onSortChange={setSortBy}
               onAddToCart={handleAddToCart}
+              onOpenAdmin={() => handleViewChange("admin")}
             />
           </>
         ) : !isAdmin || !user ? (
@@ -284,7 +323,6 @@ export default function App() {
             adminUid={user.uid}
             orders={orders}
             products={products}
-            productsFromFirestore={productsFromFirestore}
             promoCodes={promoCodes}
             adminMembers={adminMembers}
             onUpdateOrder={(orderId, updates) =>
@@ -312,7 +350,8 @@ export default function App() {
               })
             }
             onRemoveAdminMember={(uid) => removeAdminMemberInFirestore(uid)}
-            onSeedSampleData={() => seedStorefrontToFirestore()}
+            onSeedStarterCatalog={() => seedStarterCatalogToFirestore()}
+            onSeedSampleOrders={() => seedSampleOrdersToFirestore()}
             onSignOut={async () => {
               await signOutUser();
               handleViewChange("storefront");
@@ -333,6 +372,10 @@ export default function App() {
         items={cart}
         promoCode={promoCode}
         promoRule={activePromoRule}
+        userEmail={user?.email}
+        userDisplayName={user?.displayName}
+        savedProfile={userProfile}
+        onOpenAuth={() => setAuthModalOpen(true)}
         onValidateAndApplyPromo={handleValidateAndApplyPromo}
         onClearPromoCode={handleClearPromo}
         onUpdateQuantity={handleUpdateQuantity}
@@ -341,14 +384,29 @@ export default function App() {
         onTrackOrder={(orderId) => openTrackingWithId(orderId)}
       />
 
+      <CustomerAuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+      />
+
+      {user && (
+        <CustomerAccountModal
+          open={accountModalOpen}
+          onClose={() => setAccountModalOpen(false)}
+          user={user}
+          profile={userProfile}
+          orders={customerOrders}
+          onSaveProfile={(profileData, isNew) =>
+            upsertUserProfileInFirestore(user.uid, profileData, isNew)
+          }
+          onTrackOrder={(orderId) => openTrackingWithId(orderId)}
+        />
+      )}
+
       <OrderTrackingModal
         open={trackingOpen}
         onClose={() => setTrackingOpen(false)}
-        recentOrderIds={
-          isAdmin && orders.length > 0
-            ? orders.slice(0, 4).map((o) => o.id)
-            : recentOrderIds
-        }
+        recentOrderIds={trackedOrderHints}
         initialOrderId={trackingOrderId}
       />
 

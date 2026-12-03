@@ -9,6 +9,7 @@ import {
   ShoppingBag,
   Tag,
   Trash2,
+  UserCheck,
   X,
 } from "lucide-react";
 import { BRAND_INFO } from "../config";
@@ -18,6 +19,7 @@ import type {
   Order,
   PaymentMethod,
   PromoCodeRule,
+  UserProfile,
 } from "../types";
 import {
   calculateCartTotals,
@@ -32,6 +34,10 @@ interface CartDrawerProps {
   items: CartItem[];
   promoCode: string | null;
   promoRule: PromoCodeRule | null;
+  userEmail?: string | null;
+  userDisplayName?: string | null;
+  savedProfile?: UserProfile | null;
+  onOpenAuth?: () => void;
   onValidateAndApplyPromo: (code: string) => Promise<{
     valid: boolean;
     rule: PromoCodeRule | null;
@@ -61,6 +67,10 @@ export function CartDrawer({
   items,
   promoCode,
   promoRule,
+  userEmail,
+  userDisplayName,
+  savedProfile,
+  onOpenAuth,
   onValidateAndApplyPromo,
   onClearPromoCode,
   onUpdateQuantity,
@@ -91,6 +101,23 @@ export function CartDrawer({
     }
     setSubmitError(null);
     onClose();
+  };
+
+  const handleEnterCheckout = () => {
+    setErrors({});
+    setSubmitError(null);
+    setCustomer((prev) => ({
+      ...prev,
+      fullName:
+        prev.fullName ||
+        savedProfile?.displayName ||
+        userDisplayName ||
+        "",
+      phone: prev.phone || savedProfile?.phone || "",
+      city: prev.city || savedProfile?.city || "",
+      address: prev.address || savedProfile?.address || "",
+    }));
+    setStep("checkout");
   };
 
   const handlePromoSubmit = async (e: FormEvent) => {
@@ -367,6 +394,33 @@ export function CartDrawer({
               noValidate
               className="space-y-4"
             >
+              {/* Signed-in / Guest Checkout Banner */}
+              {userEmail ? (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
+                  <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    Ordering as <strong>{userEmail}</strong> — saved directly to
+                    your <strong>My Orders</strong> history.
+                  </span>
+                </div>
+              ) : (
+                onOpenAuth && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#5A1628]/15 bg-[#F8ECEF]/60 px-3.5 py-2.5 text-xs text-[#5A1628]">
+                    <span>
+                      Sign in to save this order to your account &amp; auto-fill
+                      your address.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onOpenAuth}
+                      className="shrink-0 rounded-lg bg-[#5A1628] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#7A1C32]"
+                    >
+                      Sign In
+                    </button>
+                  </div>
+                )
+              )}
+
               <div>
                 <label
                   htmlFor="checkout-name"
@@ -667,11 +721,7 @@ export function CartDrawer({
               <button
                 key="cart-proceed-btn"
                 type="button"
-                onClick={() => {
-                  setErrors({});
-                  setSubmitError(null);
-                  setStep("checkout");
-                }}
+                onClick={handleEnterCheckout}
                 className="mt-4 w-full rounded-xl bg-[#5A1628] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#7A1C32]"
               >
                 Proceed to Checkout

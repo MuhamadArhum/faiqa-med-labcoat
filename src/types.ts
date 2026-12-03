@@ -77,6 +77,7 @@ export interface CustomerDetails {
 
 export interface Order {
   id: string;
+  customerUid?: string | null;
   createdAt: string;
   items: CartItem[];
   customer: CustomerDetails;
@@ -87,6 +88,16 @@ export interface Order {
   totalPKR: number;
   status: OrderStatus;
   adminNote?: string;
+}
+
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  city: string;
+  address: string;
+  createdAt?: string;
 }
 
 export interface TrackingItemSummary {

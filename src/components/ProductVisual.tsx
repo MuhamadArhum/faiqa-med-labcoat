@@ -1,5 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import aureliaImg from "../assets/images/product_aurelia_labcoat_1796294701868.jpg";
+import blushScrubImg from "../assets/images/product_blush_scrub_1796294701523.jpg";
+import burgundyScrubImg from "../assets/images/product_burgundy_scrub_1796294701620.jpg";
+import navyBlazerImg from "../assets/images/product_navy_blazer_coat_1796294702255.jpg";
+import pharmdCoatImg from "../assets/images/product_pharmd_coat_1796294701283.jpg";
 import type { GarmentColor } from "../types";
+
+const BUNDLED_IMAGE_MAP: Record<string, string> = {
+  "/src/assets/images/product_aurelia_labcoat_1796294701868.jpg": aureliaImg,
+  "/src/assets/images/product_blush_scrub_1796294701523.jpg": blushScrubImg,
+  "/src/assets/images/product_burgundy_scrub_1796294701620.jpg":
+    burgundyScrubImg,
+  "/src/assets/images/product_navy_blazer_coat_1796294702255.jpg":
+    navyBlazerImg,
+  "/src/assets/images/product_pharmd_coat_1796294701283.jpg": pharmdCoatImg,
+};
 
 interface ProductVisualProps {
   src: string;
@@ -8,7 +23,10 @@ interface ProductVisualProps {
   className?: string;
 }
 
-const COLOR_FILL: Record<GarmentColor, { coat: string; trim: string; bg: string }> = {
+const COLOR_FILL: Record<
+  GarmentColor,
+  { coat: string; trim: string; bg: string }
+> = {
   White: { coat: "#FFFFFF", trim: "#5A1628", bg: "#F8ECEF" },
   Burgundy: { coat: "#5A1628", trim: "#F3DCE2", bg: "#FAF4F6" },
   Blush: { coat: "#F3DCE2", trim: "#5A1628", bg: "#FCF7F8" },
@@ -38,7 +56,6 @@ function AtelierGarmentSvg({
         role="img"
         aria-label={label}
       >
-        {/* Coat silhouette */}
         <path
           d="M84 30 L102 24 L120 42 L138 24 L156 30 L182 54 L172 108 L158 106 L154 74 L158 172 L82 172 L86 74 L82 106 L68 108 L58 54 Z"
           fill={palette.coat}
@@ -46,7 +63,6 @@ function AtelierGarmentSvg({
           strokeWidth="1.6"
           strokeLinejoin="round"
         />
-        {/* Notched lapels */}
         <path
           d="M102 24 L120 66 L104 64 L96 42 Z"
           fill={palette.coat}
@@ -59,7 +75,6 @@ function AtelierGarmentSvg({
           stroke={palette.trim}
           strokeWidth="1.4"
         />
-        {/* Center placket & buttons */}
         <line
           x1="120"
           y1="66"
@@ -72,7 +87,6 @@ function AtelierGarmentSvg({
         <circle cx="120" cy="88" r="2.6" fill={palette.trim} />
         <circle cx="120" cy="114" r="2.6" fill={palette.trim} />
         <circle cx="120" cy="140" r="2.6" fill={palette.trim} />
-        {/* Chest pocket + subtle heart/Rx embroidery line */}
         <rect
           x="131"
           y="74"
@@ -87,7 +101,6 @@ function AtelierGarmentSvg({
           d="M137 82 C137 80, 140 80, 140 82 C140 80, 143 80, 143 82 C143 84.5, 140 86.5, 140 86.5 C140 86.5, 137 84.5, 137 82 Z"
           fill={palette.trim}
         />
-        {/* Lower pockets */}
         <rect
           x="90"
           y="124"
@@ -135,7 +148,13 @@ export function ProductVisual({
 }: ProductVisualProps) {
   const [failed, setFailed] = useState(false);
 
-  if (!src || src.startsWith("svg:") || failed) {
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  const resolvedSrc = BUNDLED_IMAGE_MAP[src] ?? src;
+
+  if (!resolvedSrc || resolvedSrc.startsWith("svg:") || failed) {
     return (
       <div className={`h-full w-full ${className}`}>
         <AtelierGarmentSvg color={selectedColor} label={alt} />
@@ -145,7 +164,7 @@ export function ProductVisual({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}

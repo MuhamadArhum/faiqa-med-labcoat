@@ -38,7 +38,6 @@ interface AdminDashboardProps {
   adminUid: string;
   orders: Order[];
   products: Product[];
-  productsFromFirestore: boolean;
   promoCodes: PromoCodeRule[];
   adminMembers: AdminMember[];
   onUpdateOrder: (
@@ -58,11 +57,11 @@ interface AdminDashboardProps {
     label: string;
   }) => Promise<void>;
   onRemoveAdminMember: (uid: string) => Promise<void>;
-  onSeedSampleData: () => Promise<{
+  onSeedStarterCatalog: () => Promise<{
     productsAdded: number;
-    ordersAdded: number;
     promosAdded: number;
   }>;
+  onSeedSampleOrders: () => Promise<{ ordersAdded: number }>;
   onSignOut: () => Promise<void>;
   onBackToStorefront: () => void;
 }
@@ -101,7 +100,6 @@ export function AdminDashboard({
   adminUid,
   orders,
   products,
-  productsFromFirestore,
   promoCodes,
   adminMembers,
   onUpdateOrder,
@@ -114,7 +112,8 @@ export function AdminDashboard({
   onDeletePromoCode,
   onAddAdminMember,
   onRemoveAdminMember,
-  onSeedSampleData,
+  onSeedStarterCatalog,
+  onSeedSampleOrders,
   onSignOut,
   onBackToStorefront,
 }: AdminDashboardProps) {
@@ -173,16 +172,33 @@ export function AdminDashboard({
     status: statusFilter,
   });
 
-  const handleSeedClick = async () => {
+  const handleSeedCatalogClick = async () => {
     setSeeding(true);
     setSeedMessage(null);
     try {
-      const res = await onSeedSampleData();
+      const res = await onSeedStarterCatalog();
       setSeedMessage(
-        `Synced to Firestore: ${res.productsAdded} products, ${res.ordersAdded} orders, ${res.promosAdded} promo codes added.`
+        `Catalog synced to Firestore: ${res.productsAdded} garments and ${res.promosAdded} promo codes added.`
       );
     } catch {
-      setSeedMessage("Could not seed data. Check Firestore permissions.");
+      setSeedMessage("Could not publish catalog. Check Firestore permissions.");
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const handleSeedOrdersClick = async () => {
+    setSeeding(true);
+    setSeedMessage(null);
+    try {
+      const res = await onSeedSampleOrders();
+      setSeedMessage(
+        res.ordersAdded > 0
+          ? `Added ${res.ordersAdded} sample demo orders to Firestore.`
+          : "Orders collection already has existing orders."
+      );
+    } catch {
+      setSeedMessage("Could not add sample orders.");
     } finally {
       setSeeding(false);
     }
@@ -421,8 +437,8 @@ export function AdminDashboard({
         </div>
       </div>
 
-      {/* First-time Firestore Bootstrap Banner */}
-      {(!productsFromFirestore || orders.length === 0) && (
+      {/* First-time Firestore Catalog Bootstrap Banner */}
+      {products.length === 0 && (
         <div className="mt-5 flex flex-col justify-between gap-3 rounded-xl border border-[#5A1628]/20 bg-[#F8ECEF]/80 p-4 sm:flex-row sm:items-center">
           <div className="flex items-start gap-2.5">
             <Database
@@ -431,22 +447,22 @@ export function AdminDashboard({
             />
             <div className="text-xs">
               <p className="font-semibold text-[#5A1628]">
-                Initialize Your Cloud Firestore Storefront
+                Your Firestore Product Catalog is Empty
               </p>
               <p className="mt-0.5 text-[#1E191B]/75">
-                Your Firestore database is connected. Click once to populate
-                the 6 starter FAIQORA MED™ garments, 4 sample orders, and
-                default promo codes into Cloud Firestore.
+                Add your real garments under the <strong>Products</strong> tab,
+                or publish our 6 starter FAIQORA MED™ designs + promo codes to
+                Cloud Firestore with one click.
               </p>
             </div>
           </div>
           <button
             type="button"
             disabled={seeding}
-            onClick={() => void handleSeedClick()}
+            onClick={() => void handleSeedCatalogClick()}
             className="shrink-0 rounded-lg bg-[#5A1628] px-4 py-2 text-xs font-semibold text-white hover:bg-[#7A1C32] disabled:opacity-60"
           >
-            {seeding ? "Syncing..." : "Load Sample Store Data"}
+            {seeding ? "Publishing..." : "Publish 6 Starter Garments"}
           </button>
         </div>
       )}
@@ -554,7 +570,7 @@ export function AdminDashboard({
               </p>
               <p className="mt-1 text-xs text-[#1E191B]/65">
                 {orders.length === 0
-                  ? "Place a test checkout from the storefront or click 'Load Sample Store Data' above."
+                  ? "Customer checkouts from the storefront will appear here in real time."
                   : "Clear the search bar or switch to All statuses."}
               </p>
             </div>
@@ -860,45 +876,71 @@ export function AdminDashboard({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label
-                      htmlFor="new-product-badge"
-                      className="mb-1 block text-xs font-semibold text-[#1E191B]"
-                    >
-                      Badge (Optional)
-                    </label>
-                    <input
-                      id="new-product-badge"
-                      type="text"
-                      maxLength={40}
-                      value={newBadge}
-                      onChange={(e) => setNewBadge(e.target.value)}
-                      placeholder="e.g. New Arrival"
-                      className="w-full rounded-lg border border-[#5A1628]/20 bg-white px-3 py-2 text-xs text-[#1E191B] focus:border-[#5A1628] focus:outline-none"
-                    />
-                  </div>
+                <div>
+                  <label
+                    htmlFor="new-product-badge"
+                    className="mb-1 block text-xs font-semibold text-[#1E191B]"
+                  >
+                    Badge (Optional)
+                  </label>
+                  <input
+                    id="new-product-badge"
+                    type="text"
+                    maxLength={40}
+                    value={newBadge}
+                    onChange={(e) => setNewBadge(e.target.value)}
+                    placeholder="e.g. New Arrival"
+                    className="w-full rounded-lg border border-[#5A1628]/20 bg-white px-3 py-2 text-xs text-[#1E191B] focus:border-[#5A1628] focus:outline-none"
+                  />
+                </div>
 
-                  <div>
+                <div className="space-y-2 rounded-lg border border-[#5A1628]/12 bg-white p-3">
+                  <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="new-product-image"
-                      className="mb-1 block text-xs font-semibold text-[#1E191B]"
+                      className="text-xs font-semibold text-[#1E191B]"
                     >
-                      Visual Style
+                      Garment Photo / Preset
                     </label>
-                    <select
-                      id="new-product-image"
-                      value={newImage}
-                      onChange={(e) => setNewImage(e.target.value)}
-                      className="w-full rounded-lg border border-[#5A1628]/20 bg-white px-2 py-2 text-xs text-[#1E191B] focus:border-[#5A1628] focus:outline-none"
-                    >
-                      {IMAGE_PRESETS.map((preset) => (
-                        <option key={preset.value} value={preset.value}>
-                          {preset.label}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="h-9 w-11 overflow-hidden rounded border border-[#5A1628]/15 bg-[#FAF6F7]">
+                      <ProductVisual
+                        src={newImage}
+                        alt={newName || "Garment preview"}
+                      />
+                    </div>
                   </div>
+                  <select
+                    id="new-product-image"
+                    value={
+                      IMAGE_PRESETS.some((p) => p.value === newImage)
+                        ? newImage
+                        : "__custom__"
+                    }
+                    onChange={(e) => {
+                      if (e.target.value !== "__custom__") {
+                        setNewImage(e.target.value);
+                      }
+                    }}
+                    className="w-full rounded-lg border border-[#5A1628]/20 bg-white px-2 py-1.5 text-xs text-[#1E191B] focus:border-[#5A1628] focus:outline-none"
+                  >
+                    {IMAGE_PRESETS.map((preset) => (
+                      <option key={preset.value} value={preset.value}>
+                        {preset.label}
+                      </option>
+                    ))}
+                    <option value="__custom__">
+                      Custom Image URL (Paste below)
+                    </option>
+                  </select>
+                  <input
+                    type="url"
+                    maxLength={500}
+                    aria-label="Custom product image URL"
+                    value={newImage}
+                    onChange={(e) => setNewImage(e.target.value)}
+                    placeholder="https://... or keep studio preset"
+                    className="w-full rounded-lg border border-[#5A1628]/20 bg-[#FAF6F7]/50 px-2.5 py-1.5 text-[11px] text-[#1E191B] focus:border-[#5A1628] focus:outline-none"
+                  />
                 </div>
 
                 <div>
@@ -1334,19 +1376,33 @@ export function AdminDashboard({
                 </div>
               </dl>
 
-              <button
-                type="button"
-                disabled={seeding}
-                onClick={() => void handleSeedClick()}
-                className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#5A1628]/25 bg-white px-4 py-2.5 text-xs font-semibold text-[#5A1628] hover:bg-[#F8ECEF] disabled:opacity-60"
-              >
-                <Database className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {seeding
-                    ? "Syncing..."
-                    : "Sync Starter Products, Orders & Promos"}
-                </span>
-              </button>
+              <div className="mt-4 space-y-2">
+                <button
+                  type="button"
+                  disabled={seeding}
+                  onClick={() => void handleSeedCatalogClick()}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#5A1628]/25 bg-white px-4 py-2.5 text-xs font-semibold text-[#5A1628] hover:bg-[#F8ECEF] disabled:opacity-60"
+                >
+                  <Database className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {seeding
+                      ? "Publishing..."
+                      : "Publish Starter Catalog (Products & Promos)"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={seeding || orders.length > 0}
+                  onClick={() => void handleSeedOrdersClick()}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#5A1628]/15 bg-white px-4 py-2 text-[11px] font-medium text-[#1E191B]/75 hover:bg-[#F8ECEF] disabled:opacity-45"
+                >
+                  <span>
+                    {orders.length > 0
+                      ? "Orders Collection Already Active"
+                      : "Add 4 Sample Demo Orders (Optional)"}
+                  </span>
+                </button>
+              </div>
             </div>
 
             <form

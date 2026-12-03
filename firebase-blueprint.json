@@ -42,7 +42,7 @@
         "image": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 300
+          "maxLength": 500
         },
         "popularity": {
           "type": "number"
@@ -79,9 +79,62 @@
         "updatedAt"
       ]
     },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private customer account profile containing saved delivery details, readable only by owner or verified admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "phone",
+        "city",
+        "address",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "Order": {
       "title": "Order",
-      "description": "Full customer order including private delivery PII, visible exclusively to verified FAIQORA MED admins.",
+      "description": "Full customer order including private delivery PII, visible to verified admins and the owning signed-in customer.",
       "type": "object",
       "properties": {
         "id": {
@@ -89,6 +142,10 @@
           "minLength": 7,
           "maxLength": 16,
           "pattern": "^FM-[0-9]{4,8}$"
+        },
+        "customerUid": {
+          "type": "string",
+          "maxLength": 128
         },
         "items": {
           "type": "array"
@@ -138,6 +195,7 @@
       },
       "required": [
         "id",
+        "customerUid",
         "items",
         "customer",
         "subtotalPKR",
@@ -152,7 +210,7 @@
     },
     "OrderTracking": {
       "title": "OrderTracking",
-      "description": "PII-free public order status projection readable only by exact Order ID lookup.",
+      "description": "PII-free public order status projection atomically written alongside /orders/{orderId}; single-doc get by exact Order ID, no public listing.",
       "type": "object",
       "properties": {
         "orderId": {
@@ -293,11 +351,15 @@
   "firestore": {
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
-      "description": "Publicly browsable garment catalog; mutations restricted exclusively to verified admins."
+      "description": "Publicly browsable real garment catalog stored in Firestore; mutations restricted exclusively to verified admins."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private customer profile & saved delivery details; read/write restricted strictly to profile owner or verified admins."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Private order records containing customer PII; public create-only for checkout, read/update/delete strictly admin-only."
+      "description": "Private order records containing customer PII; create allowed for checkout with bound customerUid, read allowed for verified admins or owning customer, updates/deletes admin-only."
     },
     "/orderTracking/{orderId}": {
       "schema": { "$ref": "#/entities/OrderTracking" },

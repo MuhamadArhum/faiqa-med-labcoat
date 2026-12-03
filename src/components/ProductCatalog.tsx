@@ -1,4 +1,4 @@
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Search, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import type {
   CategoryFilter,
   GarmentColor,
@@ -11,6 +11,7 @@ import { ProductCard } from "./ProductCard";
 
 interface ProductCatalogProps {
   products: Product[];
+  loading?: boolean;
   activeCategory: CategoryFilter;
   onSelectCategory: (category: CategoryFilter) => void;
   searchQuery: string;
@@ -23,6 +24,7 @@ interface ProductCatalogProps {
     size: GarmentSize;
     embroidery: string;
   }) => void;
+  onOpenAdmin?: () => void;
 }
 
 const FILTER_TABS: { label: string; value: CategoryFilter }[] = [
@@ -34,6 +36,7 @@ const FILTER_TABS: { label: string; value: CategoryFilter }[] = [
 
 export function ProductCatalog({
   products,
+  loading = false,
   activeCategory,
   onSelectCategory,
   searchQuery,
@@ -41,12 +44,19 @@ export function ProductCatalog({
   sortBy,
   onSortChange,
   onAddToCart,
+  onOpenAdmin,
 }: ProductCatalogProps) {
   const visibleProducts = filterAndSortProducts(products, {
     category: activeCategory,
     searchQuery,
     sort: sortBy,
   });
+
+  const isStoreCatalogEmpty =
+    !loading &&
+    products.length === 0 &&
+    activeCategory === "All Products" &&
+    !searchQuery.trim();
 
   return (
     <section
@@ -65,7 +75,9 @@ export function ProductCatalog({
         </div>
 
         <p className="text-sm text-[#1E191B]/65 tabular-nums">
-          Showing {visibleProducts.length} of {products.length} tailored pieces
+          {loading
+            ? "Loading live collection..."
+            : `Showing ${visibleProducts.length} of ${products.length} tailored pieces`}
         </p>
       </div>
 
@@ -150,8 +162,49 @@ export function ProductCatalog({
         </div>
       </div>
 
-      {/* Product Grid or Empty State */}
-      {visibleProducts.length === 0 ? (
+      {/* Loading Skeletons / Empty State / Product Grid */}
+      {loading && products.length === 0 ? (
+        <div
+          aria-label="Loading products"
+          className="mt-8 grid gap-7 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className="overflow-hidden rounded-2xl border border-[#5A1628]/10 bg-white p-4"
+            >
+              <div className="aspect-[4/3] w-full animate-pulse rounded-xl bg-[#F8ECEF]/80" />
+              <div className="mt-4 h-4 w-2/3 animate-pulse rounded bg-[#F8ECEF]" />
+              <div className="mt-2 h-3 w-full animate-pulse rounded bg-[#FAF6F7]" />
+              <div className="mt-4 h-9 w-full animate-pulse rounded-lg bg-[#F8ECEF]/70" />
+            </div>
+          ))}
+        </div>
+      ) : isStoreCatalogEmpty ? (
+        <div className="mt-12 rounded-2xl border border-[#5A1628]/15 bg-[#F8ECEF]/45 px-6 py-14 text-center">
+          <p className="text-xs font-semibold tracking-[0.18em] text-[#7A1C32]">
+            CLOUD FIRESTORE CATALOG
+          </p>
+          <p className="font-display mt-1 text-3xl font-semibold text-[#5A1628]">
+            No garments published yet
+          </p>
+          <p className="mx-auto mt-2 max-w-md text-sm text-[#1E191B]/70">
+            Your storefront reads live from Cloud Firestore. Sign in to the
+            Admin Panel to add your real designer labcoats &amp; scrubs or
+            publish the starter collection.
+          </p>
+          {onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#5A1628] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#7A1C32]"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <span>Open Admin Panel to Add Products</span>
+            </button>
+          )}
+        </div>
+      ) : visibleProducts.length === 0 ? (
         <div className="mt-12 rounded-2xl border border-[#5A1628]/12 bg-[#F8ECEF]/45 px-6 py-14 text-center">
           <p className="font-display text-2xl font-semibold text-[#5A1628]">
             No garments match your current filter

@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { Menu, PackageSearch, Search, ShieldCheck, ShoppingBag, X } from "lucide-react";
+import type { User } from "firebase/auth";
+import {
+  Menu,
+  PackageSearch,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  User as UserIcon,
+  X,
+} from "lucide-react";
 import type { CategoryFilter } from "../types";
 
 interface HeaderProps {
@@ -11,6 +20,9 @@ interface HeaderProps {
   onSearchChange: (query: string) => void;
   cartCount: number;
   isAdmin?: boolean;
+  user: User | null;
+  onOpenAuth: () => void;
+  onOpenAccount: () => void;
   onOpenCart: () => void;
   onOpenTracking: () => void;
 }
@@ -31,6 +43,9 @@ export function Header({
   onSearchChange,
   cartCount,
   isAdmin = false,
+  user,
+  onOpenAuth,
+  onOpenAccount,
   onOpenCart,
   onOpenTracking,
 }: HeaderProps) {
@@ -47,6 +62,11 @@ export function Header({
     }
   };
 
+  const firstName =
+    user?.displayName?.trim().split(/\s+/)[0] ||
+    user?.email?.split("@")[0] ||
+    "Account";
+
   return (
     <header className="sticky top-0 z-40 border-b border-[#5A1628]/10 bg-white/95 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
@@ -56,10 +76,16 @@ export function Header({
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#1E191B] hover:bg-[#F8ECEF] lg:hidden"
-            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-label={
+              mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"
+            }
             aria-expanded={mobileMenuOpen}
           >
-            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {mobileMenuOpen ? (
+              <X className="h-5 w-5" />
+            ) : (
+              <Menu className="h-5 w-5" />
+            )}
           </button>
 
           <button
@@ -111,11 +137,14 @@ export function Header({
           </button>
         </nav>
 
-        {/* Zone 3: Search, Admin Toggle, Cart Trigger */}
-        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+        {/* Zone 3: Search, Customer Account, Admin Toggle, Cart Trigger */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {searchOpen ? (
             <div className="hidden md:flex items-center rounded-lg border border-[#5A1628]/20 bg-[#F8ECEF]/50 px-2.5 py-1">
-              <Search className="h-3.5 w-3.5 text-[#5A1628]/70 shrink-0" aria-hidden="true" />
+              <Search
+                className="h-3.5 w-3.5 text-[#5A1628]/70 shrink-0"
+                aria-hidden="true"
+              />
               <label htmlFor="header-search" className="sr-only">
                 Search products
               </label>
@@ -154,12 +183,32 @@ export function Header({
             </button>
           )}
 
+          {/* Customer Account / Sign In Trigger */}
+          <button
+            type="button"
+            onClick={() => (user ? onOpenAccount() : onOpenAuth())}
+            aria-label={user ? `Open account for ${firstName}` : "Sign in or create account"}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#5A1628]/20 bg-white px-2.5 sm:px-3 text-xs font-medium text-[#5A1628] whitespace-nowrap shrink-0 transition-colors hover:bg-[#F8ECEF]"
+          >
+            <UserIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline max-w-[96px] truncate">
+              {user ? firstName : "Sign In"}
+            </span>
+            {user && (
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                aria-hidden="true"
+              />
+            )}
+          </button>
+
+          {/* Admin Panel Toggle */}
           <button
             type="button"
             onClick={() =>
               onChangeView(activeView === "admin" ? "storefront" : "admin")
             }
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 sm:px-3 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2 sm:px-3 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
               activeView === "admin"
                 ? "border-[#5A1628] bg-[#5A1628] text-white"
                 : "border-[#5A1628]/20 bg-white text-[#5A1628] hover:bg-[#F8ECEF]"
@@ -181,6 +230,7 @@ export function Header({
             )}
           </button>
 
+          {/* Bag Trigger */}
           <button
             type="button"
             onClick={onOpenCart}
@@ -203,7 +253,10 @@ export function Header({
       {mobileMenuOpen && (
         <div className="border-t border-[#5A1628]/10 bg-white px-4 py-4 lg:hidden">
           <div className="mb-3 flex items-center rounded-lg border border-[#5A1628]/15 bg-[#F8ECEF]/50 px-3 py-2">
-            <Search className="h-4 w-4 text-[#5A1628]/70 shrink-0" aria-hidden="true" />
+            <Search
+              className="h-4 w-4 text-[#5A1628]/70 shrink-0"
+              aria-hidden="true"
+            />
             <label htmlFor="mobile-header-search" className="sr-only">
               Search products
             </label>
@@ -244,6 +297,23 @@ export function Header({
             >
               <PackageSearch className="h-4 w-4" aria-hidden="true" />
               <span>Track Order by ID</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                if (user) {
+                  onOpenAccount();
+                } else {
+                  onOpenAuth();
+                }
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-[#5A1628] hover:bg-[#F8ECEF]/50"
+            >
+              <UserIcon className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {user ? `My Account (${firstName})` : "Sign In / Create Account"}
+              </span>
             </button>
           </div>
         </div>

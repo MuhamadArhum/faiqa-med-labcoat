@@ -36,7 +36,7 @@ const DIRTY_DOZEN_CASES = [
     collection: "orders",
     operation: "list",
     expected: "PERMISSION_DENIED",
-    rulePattern: "allow get: if isValidOrderId(orderId) && isAdmin()",
+    rulePattern: "allow list: if (isSignedIn() && resource.data.customerUid == request.auth.uid) || isAdmin()",
   },
   {
     id: 5,
