@@ -1,6 +1,7 @@
 import { Heart, MessageCircle } from "lucide-react";
 import { BRAND_INFO, BUSINESS_WHATSAPP } from "../config";
 import { buildGeneralWhatsAppUrl } from "../utils/whatsapp";
+import { BrandLogo } from "./BrandLogo";
 
 interface FooterProps {
   onOpenTracking: () => void;
@@ -13,10 +14,8 @@ export function Footer({ onOpenTracking, onOpenAdmin }: FooterProps) {
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-8 md:grid-cols-3">
           <div>
-            <p className="font-display text-2xl font-bold text-[#5A1628]">
-              {BRAND_INFO.name}
-            </p>
-            <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold tracking-[0.16em] text-[#7A1C32]">
+            <BrandLogo size="lg" showSubtitle />
+            <p className="mt-2.5 flex items-center gap-1.5 text-xs font-semibold tracking-[0.16em] text-[#7A1C32]">
               <Heart className="h-3 w-3 fill-[#F3DCE2] text-[#5A1628]" aria-hidden="true" />
               {BRAND_INFO.tagline.toUpperCase()}
             </p>

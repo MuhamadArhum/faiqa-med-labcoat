@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import type { CategoryFilter } from "../types";
+import { BrandLogo } from "./BrandLogo";
 
 interface HeaderProps {
   activeView: "storefront" | "admin";
@@ -69,13 +70,13 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#5A1628]/10 bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
-        {/* Zone 1: Brand Wordmark */}
-        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-1.5 px-2.5 sm:gap-4 sm:px-6 lg:px-8">
+        {/* Zone 1: Brand Crest & Wordmark */}
+        <div className="flex items-center gap-1 sm:gap-3 shrink-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#1E191B] hover:bg-[#F8ECEF] lg:hidden"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#1E191B] hover:bg-[#F8ECEF] lg:hidden"
             aria-label={
               mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"
             }
@@ -94,9 +95,10 @@ export function Header({
               onChangeView("storefront");
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
-            className="font-display text-lg font-bold tracking-tight text-[#5A1628] sm:text-2xl whitespace-nowrap shrink-0"
+            aria-label="FAIQORA MED Home"
+            className="shrink-0"
           >
-            FAIQORA MED™
+            <BrandLogo size="sm" />
           </button>
         </div>
 

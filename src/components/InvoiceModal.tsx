@@ -2,6 +2,7 @@ import { Printer, X } from "lucide-react";
 import { BRAND_INFO, BUSINESS_WHATSAPP } from "../config";
 import type { Order } from "../types";
 import { formatPKR } from "../utils/whatsapp";
+import { BrandLogo } from "./BrandLogo";
 
 interface InvoiceModalProps {
   order: Order | null;
@@ -53,13 +54,12 @@ export function InvoiceModal({ order, onClose }: InvoiceModalProps) {
         <div id="printable-invoice" className="p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#5A1628]/15 pb-5">
             <div>
-              <h2 className="font-display text-3xl font-bold text-[#5A1628]">
-                {BRAND_INFO.name}
-              </h2>
-              <p className="text-[11px] font-semibold tracking-[0.2em] text-[#7A1C32]">
-                {BRAND_INFO.subLabel} · {BRAND_INFO.tagline}
-              </p>
-              <p className="mt-1 text-xs text-[#1E191B]/65">
+              <BrandLogo
+                size="md"
+                showSubtitle
+                subtitleText={`${BRAND_INFO.subLabel} · ${BRAND_INFO.tagline}`}
+              />
+              <p className="mt-2 text-xs text-[#1E191B]/65">
                 WhatsApp Atelier: +{BUSINESS_WHATSAPP}
               </p>
             </div>

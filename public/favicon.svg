@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#5A1628" />
+  <path
+    d="M12 49V28C12 16.954 20.954 8 32 8C43.046 8 52 16.954 52 28V49C52 52.314 49.314 55 46 55H18C14.686 55 12 52.314 12 49Z"
+    stroke="#F3DCE2"
+    stroke-opacity="0.42"
+    stroke-width="1.5"
+  />
+  <!-- Tailored Labcoat Lapels -->
+  <path
+    d="M21 19L32 39L43 19"
+    stroke="#FAF6F7"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M19 25L26 31L23 44M45 25L38 31L41 44"
+    stroke="#F3DCE2"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Minimalist Clinical Cross Accent -->
+  <path
+    d="M32 14.5V21.5M28.5 18H35.5"
+    stroke="#F3DCE2"
+    stroke-width="2.2"
+    stroke-linecap="round"
+  />
+  <!-- Monogram Spine Dot -->
+  <circle cx="32" cy="45" r="2.2" fill="#F3DCE2" />
+</svg>
