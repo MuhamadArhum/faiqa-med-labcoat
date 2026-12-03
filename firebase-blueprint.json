@@ -132,6 +132,49 @@
         "updatedAt"
       ]
     },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "Saved favorite garment in a customer's personal wishlist subcollection with preferred color and size.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "preferredColor": {
+          "type": "string",
+          "enum": ["White", "Burgundy", "Blush", "Navy"]
+        },
+        "preferredSize": {
+          "type": "string",
+          "enum": ["XS", "S", "M", "L", "XL"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "productId",
+        "preferredColor",
+        "preferredSize",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "Order": {
       "title": "Order",
       "description": "Full customer order including private delivery PII, visible to verified admins and the owning signed-in customer.",
@@ -356,6 +399,10 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private customer profile & saved delivery details; read/write restricted strictly to profile owner or verified admins."
+    },
+    "/users/{userId}/wishlist/{productId}": {
+      "schema": { "$ref": "#/entities/WishlistItem" },
+      "description": "Customer's saved favorite garments; strictly owner-managed (with verified email) or readable/deletable by verified admins."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },

@@ -22,12 +22,15 @@ import type {
   AdminMember,
   CartItem,
   CustomerDetails,
+  GarmentColor,
+  GarmentSize,
   Order,
   OrderStatus,
   OrderTrackingInfo,
   Product,
   PromoCodeRule,
   UserProfile,
+  WishlistItem,
 } from "../types";
 import { calculateCartTotals } from "../utils/storeLogic";
 
@@ -239,6 +242,84 @@ export async function upsertUserProfileInFirestore(
       isNew ? OperationType.CREATE : OperationType.UPDATE,
       path
     );
+  }
+}
+
+export function subscribeWishlist(
+  uid: string,
+  onData: (items: WishlistItem[]) => void
+): Unsubscribe {
+  const path = `users/${uid}/wishlist`;
+  return onSnapshot(
+    collection(db, "users", uid, "wishlist"),
+    (snapshot) => {
+      const list: WishlistItem[] = snapshot.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          uid: String(d.uid ?? uid),
+          productId: String(d.productId ?? docSnap.id),
+          preferredColor: (d.preferredColor ?? "White") as GarmentColor,
+          preferredSize: (d.preferredSize ?? "M") as GarmentSize,
+          createdAt: timestampToIso(d.createdAt),
+          updatedAt: timestampToIso(d.updatedAt),
+        };
+      });
+      list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function saveWishlistItemInFirestore(
+  uid: string,
+  input: {
+    productId: string;
+    preferredColor: GarmentColor;
+    preferredSize: GarmentSize;
+    isExisting: boolean;
+  }
+): Promise<void> {
+  const cleanProductId = input.productId.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 128);
+  const path = `users/${uid}/wishlist/${cleanProductId}`;
+  try {
+    if (input.isExisting) {
+      await updateDoc(doc(db, "users", uid, "wishlist", cleanProductId), {
+        preferredColor: input.preferredColor,
+        preferredSize: input.preferredSize,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, "users", uid, "wishlist", cleanProductId), {
+        uid,
+        productId: cleanProductId,
+        preferredColor: input.preferredColor,
+        preferredSize: input.preferredSize,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      input.isExisting ? OperationType.UPDATE : OperationType.CREATE,
+      path
+    );
+  }
+}
+
+export async function removeWishlistItemInFirestore(
+  uid: string,
+  productId: string
+): Promise<void> {
+  const cleanProductId = productId.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 128);
+  const path = `users/${uid}/wishlist/${cleanProductId}`;
+  try {
+    await deleteDoc(doc(db, "users", uid, "wishlist", cleanProductId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

@@ -8,7 +8,9 @@ import {
   formatEmbroiderySpec,
   generateNextOrderId,
   getDefaultThreadForCoatColor,
+  isProductWishlisted,
   parseEmbroideryLines,
+  resolveWishlistProducts,
   validateCheckoutForm,
   validatePromoCode,
 } from "./storeLogic";
@@ -184,4 +186,31 @@ test("embroidery helpers split lines, pick contrasting thread, and respect 40-ch
     "Block"
   );
   assert.ok(longest.length <= 40);
+});
+
+test("wishlist helpers match product IDs and join live catalog entries", () => {
+  const wishlist = [
+    {
+      uid: "user-1",
+      productId: SEED_PRODUCTS[0].id,
+      preferredColor: "Burgundy" as const,
+      preferredSize: "M" as const,
+      createdAt: "2026-12-03T12:00:00.000Z",
+    },
+    {
+      uid: "user-1",
+      productId: "removed-product-id",
+      preferredColor: "White" as const,
+      preferredSize: "S" as const,
+      createdAt: "2026-12-03T11:00:00.000Z",
+    },
+  ];
+
+  assert.equal(isProductWishlisted(wishlist, SEED_PRODUCTS[0].id), true);
+  assert.equal(isProductWishlisted(wishlist, SEED_PRODUCTS[1].id), false);
+
+  const resolved = resolveWishlistProducts(wishlist, SEED_PRODUCTS);
+  assert.equal(resolved.length, 1);
+  assert.equal(resolved[0].product.id, SEED_PRODUCTS[0].id);
+  assert.equal(resolved[0].item.preferredColor, "Burgundy");
 });

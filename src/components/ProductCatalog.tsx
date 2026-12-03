@@ -1,4 +1,4 @@
-import { Search, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
+import { Heart, Search, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import type {
   CategoryFilter,
   GarmentColor,
@@ -18,6 +18,15 @@ interface ProductCatalogProps {
   onSearchChange: (query: string) => void;
   sortBy: SortOption;
   onSortChange: (sort: SortOption) => void;
+  wishlistedIds?: Set<string>;
+  wishlistPendingId?: string | null;
+  onlySavedFilter?: boolean;
+  onToggleOnlySaved?: () => void;
+  onToggleWishlist?: (
+    product: Product,
+    preferredColor: GarmentColor,
+    preferredSize: GarmentSize
+  ) => void;
   onAddToCart: (selection: {
     product: Product;
     color: GarmentColor;
@@ -43,14 +52,23 @@ export function ProductCatalog({
   onSearchChange,
   sortBy,
   onSortChange,
+  wishlistedIds,
+  wishlistPendingId = null,
+  onlySavedFilter = false,
+  onToggleOnlySaved,
+  onToggleWishlist,
   onAddToCart,
   onOpenAdmin,
 }: ProductCatalogProps) {
-  const visibleProducts = filterAndSortProducts(products, {
+  const filteredByCatalog = filterAndSortProducts(products, {
     category: activeCategory,
     searchQuery,
     sort: sortBy,
   });
+  const visibleProducts = onlySavedFilter
+    ? filteredByCatalog.filter((product) => wishlistedIds?.has(product.id))
+    : filteredByCatalog;
+  const savedCount = wishlistedIds?.size ?? 0;
 
   const isStoreCatalogEmpty =
     !loading &&
@@ -108,6 +126,26 @@ export function ProductCatalog({
               </button>
             );
           })}
+          {onToggleOnlySaved && (savedCount > 0 || onlySavedFilter) && (
+            <button
+              type="button"
+              onClick={onToggleOnlySaved}
+              aria-pressed={onlySavedFilter}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                onlySavedFilter
+                  ? "bg-[#5A1628] text-white shadow-xs"
+                  : "text-[#5A1628] hover:bg-white/70"
+              }`}
+            >
+              <Heart
+                className={`h-3.5 w-3.5 ${
+                  onlySavedFilter ? "fill-white" : "fill-[#5A1628]"
+                }`}
+                aria-hidden="true"
+              />
+              <span>Saved ({savedCount})</span>
+            </button>
+          )}
         </div>
 
         {/* Search & Sort Controls */}
@@ -217,6 +255,9 @@ export function ProductCatalog({
             onClick={() => {
               onSelectCategory("All Products");
               onSearchChange("");
+              if (onlySavedFilter && onToggleOnlySaved) {
+                onToggleOnlySaved();
+              }
             }}
             className="mt-5 rounded-lg bg-[#5A1628] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#7A1C32]"
           >
@@ -229,6 +270,9 @@ export function ProductCatalog({
             <ProductCard
               key={product.id}
               product={product}
+              isWishlisted={Boolean(wishlistedIds?.has(product.id))}
+              wishlistBusy={wishlistPendingId === product.id}
+              onToggleWishlist={onToggleWishlist}
               onAddToCart={onAddToCart}
             />
           ))}

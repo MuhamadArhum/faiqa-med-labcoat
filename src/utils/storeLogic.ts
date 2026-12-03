@@ -11,6 +11,7 @@ import type {
   OrderStatus,
   Product,
   SortOption,
+  WishlistItem,
 } from "../types";
 
 export interface CartTotals {
@@ -298,4 +299,26 @@ export function formatEmbroiderySpec(
     return `${clean}${shortSuffix}`;
   }
   return clean.slice(0, 40);
+}
+
+export function isProductWishlisted(
+  wishlist: WishlistItem[],
+  productId: string
+): boolean {
+  return wishlist.some((item) => item.productId === productId);
+}
+
+export function resolveWishlistProducts(
+  wishlist: WishlistItem[],
+  products: Product[]
+): Array<{ item: WishlistItem; product: Product }> {
+  const byId = new Map(products.map((product) => [product.id, product]));
+  const resolved: Array<{ item: WishlistItem; product: Product }> = [];
+  for (const item of wishlist) {
+    const product = byId.get(item.productId);
+    if (product) {
+      resolved.push({ item, product });
+    }
+  }
+  return resolved;
 }

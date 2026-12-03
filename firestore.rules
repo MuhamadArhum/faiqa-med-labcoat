@@ -97,6 +97,21 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidWishlistItem(data, userId, productId) {
+      return data.keys().hasAll([
+          'uid', 'productId', 'preferredColor', 'preferredSize', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'productId', 'preferredColor', 'preferredSize', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.productId is string && data.productId == productId && isValidId(data.productId)
+        && data.preferredColor in ['White', 'Burgundy', 'Blush', 'Navy']
+        && data.preferredSize in ['XS', 'S', 'M', 'L', 'XL']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidCustomerMap(cust) {
       return cust is map
         && cust.keys().hasAll(['fullName', 'phone', 'city', 'address', 'notes', 'paymentMethod'])
@@ -265,6 +280,38 @@ service cloud.firestore {
         ]);
 
       allow delete: if isEmailVerified() && isValidId(userId) && isAdmin();
+
+      match /wishlist/{productId} {
+        allow get: if isValidId(userId) && isValidId(productId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isEmailVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(productId)
+          && isValidWishlistItem(incoming(), userId, productId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/products/$(productId));
+
+        allow update: if isEmailVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(productId)
+          && isValidWishlistItem(incoming(), userId, productId)
+          && incoming().uid == existing().uid
+          && incoming().productId == existing().productId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'preferredColor', 'preferredSize', 'updatedAt'
+          ]);
+
+        allow delete: if isEmailVerified()
+          && isValidId(userId)
+          && isValidId(productId)
+          && (isOwner(userId) || isAdmin());
+      }
     }
 
     match /orders/{orderId} {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Eye, MessageCircle, ShoppingBag } from "lucide-react";
+import { Check, Eye, Heart, MessageCircle, ShoppingBag } from "lucide-react";
 import { COLOR_PALETTE } from "../config";
 import type {
   EmbroideryFontStyle,
@@ -19,6 +19,13 @@ import { ProductVisual } from "./ProductVisual";
 
 interface ProductCardProps {
   product: Product;
+  isWishlisted?: boolean;
+  wishlistBusy?: boolean;
+  onToggleWishlist?: (
+    product: Product,
+    preferredColor: GarmentColor,
+    preferredSize: GarmentSize
+  ) => void;
   onAddToCart: (selection: {
     product: Product;
     color: GarmentColor;
@@ -27,7 +34,13 @@ interface ProductCardProps {
   }) => void;
 }
 
-export function ProductCard({ product, onAddToCart }: ProductCardProps) {
+export function ProductCard({
+  product,
+  isWishlisted = false,
+  wishlistBusy = false,
+  onToggleWishlist,
+  onAddToCart,
+}: ProductCardProps) {
   const initialColor = product.colors[0] ?? "White";
   const [selectedColor, setSelectedColor] = useState<GarmentColor>(initialColor);
   const [selectedSize, setSelectedSize] = useState<GarmentSize>(
@@ -88,6 +101,35 @@ export function ProductCard({ product, onAddToCart }: ProductCardProps) {
             alt={`${product.name} in ${selectedColor}`}
             selectedColor={selectedColor}
           />
+
+          {onToggleWishlist && (
+            <button
+              type="button"
+              disabled={wishlistBusy}
+              onClick={() =>
+                onToggleWishlist(product, selectedColor, selectedSize)
+              }
+              aria-label={
+                isWishlisted
+                  ? `Remove ${product.name} from favorites`
+                  : `Save ${product.name} to favorites`
+              }
+              aria-pressed={isWishlisted}
+              title={isWishlisted ? "Saved in Favorites" : "Save to Favorites"}
+              className={`absolute top-3 right-3 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border shadow-sm backdrop-blur-xs transition-all ${
+                isWishlisted
+                  ? "border-[#5A1628]/25 bg-white text-[#5A1628] scale-105"
+                  : "border-[#5A1628]/15 bg-white/90 text-[#1E191B]/70 hover:scale-105 hover:bg-white hover:text-[#5A1628]"
+              } disabled:opacity-60`}
+            >
+              <Heart
+                className={`h-4 w-4 transition-colors ${
+                  isWishlisted ? "fill-[#5A1628] text-[#5A1628]" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+          )}
 
           {!product.inStock && (
             <div className="absolute inset-0 flex items-center justify-center bg-white/75 backdrop-blur-[2px]">

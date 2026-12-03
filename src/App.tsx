@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { AdminAuthGate } from "./components/AdminAuthGate";
 import { AdminDashboard } from "./components/AdminDashboard";
 import { CartDrawer } from "./components/CartDrawer";
-import { CustomerAccountModal } from "./components/CustomerAccountModal";
+import {
+  CustomerAccountModal,
+  type AccountModalTab,
+} from "./components/CustomerAccountModal";
 import { CustomerAuthModal } from "./components/CustomerAuthModal";
 import { FloatingWhatsApp } from "./components/FloatingWhatsApp";
 import { Footer } from "./components/Footer";
@@ -19,6 +22,8 @@ import {
   lookupPromoCodeFromFirestore,
   placeOrderInFirestore,
   removeAdminMemberInFirestore,
+  removeWishlistItemInFirestore,
+  saveWishlistItemInFirestore,
   seedSampleOrdersToFirestore,
   seedStarterCatalogToFirestore,
   subscribeAdmins,
@@ -27,6 +32,7 @@ import {
   subscribeProducts,
   subscribePromoCodes,
   subscribeUserProfile,
+  subscribeWishlist,
   toggleProductStockInFirestore,
   updateOrderInFirestore,
   updateProductPriceInFirestore,
@@ -46,6 +52,7 @@ import type {
   PromoCodeRule,
   SortOption,
   UserProfile,
+  WishlistItem,
 } from "./types";
 import {
   loadCart,
@@ -66,6 +73,16 @@ export default function App() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
+  const [wishlistPendingId, setWishlistPendingId] = useState<string | null>(
+    null
+  );
+  const [onlySavedFilter, setOnlySavedFilter] = useState(false);
+  const [pendingWishlistSave, setPendingWishlistSave] = useState<{
+    product: Product;
+    preferredColor: GarmentColor;
+    preferredSize: GarmentSize;
+  } | null>(null);
   const [promoCodes, setPromoCodes] = useState<PromoCodeRule[]>([]);
   const [adminMembers, setAdminMembers] = useState<AdminMember[]>([]);
 
@@ -90,7 +107,12 @@ export default function App() {
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [trackingOrderId, setTrackingOrderId] = useState("");
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authReasonMessage, setAuthReasonMessage] = useState<string | null>(
+    null
+  );
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [accountInitialTab, setAccountInitialTab] =
+    useState<AccountModalTab>("orders");
 
   const handleViewChange = (view: "storefront" | "admin") => {
     setActiveView(view);
@@ -106,23 +128,41 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // Subscribe to signed-in customer's saved profile & My Orders
+  // Subscribe to signed-in customer's saved profile, wishlist & My Orders
   useEffect(() => {
     if (!user) {
       setUserProfile(null);
       setCustomerOrders([]);
+      setWishlist([]);
+      setOnlySavedFilter(false);
       setAccountModalOpen(false);
       return;
     }
 
     setAuthModalOpen(false);
+    setAuthReasonMessage(null);
     const unsubProfile = subscribeUserProfile(user.uid, setUserProfile);
     const unsubMyOrders = subscribeCustomerOrders(user.uid, setCustomerOrders);
+    const unsubWishlist = subscribeWishlist(user.uid, setWishlist);
     return () => {
       unsubProfile();
       unsubMyOrders();
+      unsubWishlist();
     };
   }, [user]);
+
+  // Complete a guest's pending heart-save automatically once signed in & verified
+  useEffect(() => {
+    if (!user || !user.emailVerified || !pendingWishlistSave) return;
+    const itemToSave = pendingWishlistSave;
+    setPendingWishlistSave(null);
+    void saveWishlistItemInFirestore(user.uid, {
+      productId: itemToSave.product.id,
+      preferredColor: itemToSave.preferredColor,
+      preferredSize: itemToSave.preferredSize,
+      isExisting: wishlist.some((w) => w.productId === itemToSave.product.id),
+    });
+  }, [user, pendingWishlistSave, wishlist]);
 
   // Rehydrate stored promo rule on initial mount
   useEffect(() => {
@@ -267,6 +307,58 @@ export default function App() {
     return created;
   };
 
+  const wishlistedIds = new Set(wishlist.map((item) => item.productId));
+
+  const handleToggleWishlist = async (
+    product: Product,
+    preferredColor: GarmentColor,
+    preferredSize: GarmentSize
+  ) => {
+    if (!user) {
+      setPendingWishlistSave({ product, preferredColor, preferredSize });
+      setAuthReasonMessage(
+        `Sign in or create an account to save "${product.name}" to your favorites.`
+      );
+      setAuthModalOpen(true);
+      return;
+    }
+
+    if (!user.emailVerified) {
+      setAccountInitialTab("favorites");
+      setAccountModalOpen(true);
+      return;
+    }
+
+    const exists = wishlistedIds.has(product.id);
+    setWishlistPendingId(product.id);
+    try {
+      if (exists) {
+        await removeWishlistItemInFirestore(user.uid, product.id);
+      } else {
+        await saveWishlistItemInFirestore(user.uid, {
+          productId: product.id,
+          preferredColor,
+          preferredSize,
+          isExisting: false,
+        });
+      }
+    } finally {
+      setWishlistPendingId(null);
+    }
+  };
+
+  const handleOpenWishlistModal = () => {
+    if (!user) {
+      setAuthReasonMessage(
+        "Sign in or create an account to view and order from your saved favorites."
+      );
+      setAuthModalOpen(true);
+      return;
+    }
+    setAccountInitialTab("favorites");
+    setAccountModalOpen(true);
+  };
+
   const openTrackingWithId = (orderId = "") => {
     setTrackingOrderId(orderId);
     setTrackingOpen(true);
@@ -288,10 +380,18 @@ export default function App() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         cartCount={cartTotals.itemCount}
+        wishlistCount={wishlist.length}
         isAdmin={isAdmin}
         user={user}
-        onOpenAuth={() => setAuthModalOpen(true)}
-        onOpenAccount={() => setAccountModalOpen(true)}
+        onOpenAuth={() => {
+          setAuthReasonMessage(null);
+          setAuthModalOpen(true);
+        }}
+        onOpenAccount={() => {
+          setAccountInitialTab("orders");
+          setAccountModalOpen(true);
+        }}
+        onOpenWishlist={handleOpenWishlistModal}
         onOpenCart={() => setCartOpen(true)}
         onOpenTracking={() => openTrackingWithId("")}
       />
@@ -309,6 +409,13 @@ export default function App() {
               onSearchChange={setSearchQuery}
               sortBy={sortBy}
               onSortChange={setSortBy}
+              wishlistedIds={wishlistedIds}
+              wishlistPendingId={wishlistPendingId}
+              onlySavedFilter={onlySavedFilter}
+              onToggleOnlySaved={() => setOnlySavedFilter((prev) => !prev)}
+              onToggleWishlist={(product, color, size) =>
+                void handleToggleWishlist(product, color, size)
+              }
               onAddToCart={handleAddToCart}
               onOpenAdmin={() => handleViewChange("admin")}
             />
@@ -386,19 +493,37 @@ export default function App() {
 
       <CustomerAuthModal
         open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthReasonMessage(null);
+          setPendingWishlistSave(null);
+        }}
+        reasonMessage={authReasonMessage}
       />
 
       {user && (
         <CustomerAccountModal
           open={accountModalOpen}
+          initialTab={accountInitialTab}
           onClose={() => setAccountModalOpen(false)}
           user={user}
           profile={userProfile}
           orders={customerOrders}
+          products={products}
+          wishlist={wishlist}
           onSaveProfile={(profileData, isNew) =>
             upsertUserProfileInFirestore(user.uid, profileData, isNew)
           }
+          onRemoveWishlist={(productId) =>
+            removeWishlistItemInFirestore(user.uid, productId)
+          }
+          onAddFromWishlist={handleAddToCart}
+          onBrowseCatalog={() => {
+            handleViewChange("storefront");
+            document
+              .getElementById("catalog")
+              ?.scrollIntoView({ behavior: "smooth" });
+          }}
           onTrackOrder={(orderId) => openTrackingWithId(orderId)}
         />
       )}

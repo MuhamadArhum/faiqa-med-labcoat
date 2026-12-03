@@ -104,6 +104,15 @@ export interface UserProfile {
   createdAt?: string;
 }
 
+export interface WishlistItem {
+  uid: string;
+  productId: string;
+  preferredColor: GarmentColor;
+  preferredSize: GarmentSize;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface TrackingItemSummary {
   name: string;
   color: GarmentColor;

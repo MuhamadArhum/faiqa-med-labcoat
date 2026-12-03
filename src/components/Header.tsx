@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { User } from "firebase/auth";
 import {
+  Heart,
   Menu,
   PackageSearch,
   Search,
@@ -20,10 +21,12 @@ interface HeaderProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   cartCount: number;
+  wishlistCount: number;
   isAdmin?: boolean;
   user: User | null;
   onOpenAuth: () => void;
   onOpenAccount: () => void;
+  onOpenWishlist: () => void;
   onOpenCart: () => void;
   onOpenTracking: () => void;
 }
@@ -43,10 +46,12 @@ export function Header({
   searchQuery,
   onSearchChange,
   cartCount,
+  wishlistCount,
   isAdmin = false,
   user,
   onOpenAuth,
   onOpenAccount,
+  onOpenWishlist,
   onOpenCart,
   onOpenTracking,
 }: HeaderProps) {
@@ -185,6 +190,30 @@ export function Header({
             </button>
           )}
 
+          {/* Saved Favorites Trigger (Tablet/Desktop; mobile uses Drawer & Account) */}
+          <button
+            type="button"
+            onClick={onOpenWishlist}
+            aria-label={`Open saved favorites (${wishlistCount})`}
+            title="Saved Favorites"
+            className="relative hidden sm:inline-flex h-9 items-center gap-1 rounded-lg border border-[#5A1628]/20 bg-white px-2.5 text-xs font-medium text-[#5A1628] whitespace-nowrap shrink-0 transition-colors hover:bg-[#F8ECEF]"
+          >
+            <Heart
+              className={`h-3.5 w-3.5 shrink-0 ${
+                wishlistCount > 0 ? "fill-[#5A1628] text-[#5A1628]" : ""
+              }`}
+              aria-hidden="true"
+            />
+            {wishlistCount > 0 && (
+              <span
+                data-testid="wishlist-badge"
+                className="font-mono-num text-[11px] font-bold text-[#5A1628]"
+              >
+                {wishlistCount}
+              </span>
+            )}
+          </button>
+
           {/* Customer Account / Sign In Trigger */}
           <button
             type="button"
@@ -299,6 +328,29 @@ export function Header({
             >
               <PackageSearch className="h-4 w-4" aria-hidden="true" />
               <span>Track Order by ID</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenWishlist();
+              }}
+              className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-medium text-[#5A1628] hover:bg-[#F8ECEF]/50"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Heart
+                  className={`h-4 w-4 ${
+                    wishlistCount > 0 ? "fill-[#5A1628]" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>Saved Favorites</span>
+              </span>
+              {wishlistCount > 0 && (
+                <span className="rounded-full bg-[#F8ECEF] px-2 py-0.5 text-xs font-semibold text-[#5A1628]">
+                  {wishlistCount}
+                </span>
+              )}
             </button>
             <button
               type="button"

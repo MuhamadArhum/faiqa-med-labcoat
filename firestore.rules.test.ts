@@ -115,4 +115,11 @@ test("firestore.rules enforces all Dirty Dozen security gates", () => {
       `Missing enforcement for Dirty Dozen #${tc.id} (${tc.name}): expected ${tc.rulePattern}`
     );
   }
+
+  assert.ok(
+    rulesText.includes("match /wishlist/{productId}") &&
+      rulesText.includes("isValidWishlistItem(incoming(), userId, productId)") &&
+      rulesText.includes("exists(/databases/$(database)/documents/products/$(productId))"),
+    "Missing hardened security checks for /users/{userId}/wishlist/{productId}"
+  );
 });

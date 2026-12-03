@@ -6,12 +6,14 @@ interface CustomerAuthModalProps {
   open: boolean;
   onClose: () => void;
   initialMode?: "signin" | "signup";
+  reasonMessage?: string | null;
 }
 
 export function CustomerAuthModal({
   open,
   onClose,
   initialMode = "signin",
+  reasonMessage = null,
 }: CustomerAuthModalProps) {
   const {
     signInWithGoogle,
@@ -143,6 +145,12 @@ export function CustomerAuthModal({
         </div>
 
         <div className="p-6">
+          {reasonMessage && (
+            <div className="mb-4 rounded-xl border border-[#5A1628]/20 bg-[#F8ECEF]/65 px-3.5 py-2.5 text-xs font-medium text-[#5A1628]">
+              {reasonMessage}
+            </div>
+          )}
+
           {/* Tabs for Sign In / Sign Up */}
           {mode !== "forgot" && (
             <div
