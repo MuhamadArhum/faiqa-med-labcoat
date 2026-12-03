@@ -1,19 +1,33 @@
 import { useEffect, useState } from "react";
 import aureliaImg from "../assets/images/product_aurelia_labcoat_1796294701868.jpg";
 import blushScrubImg from "../assets/images/product_blush_scrub_1796294701523.jpg";
+import burgundyLabcoatImg from "../assets/images/product_burgundy_labcoat_1796305218419.jpg";
 import burgundyScrubImg from "../assets/images/product_burgundy_scrub_1796294701620.jpg";
+import ivoryPharmdImg from "../assets/images/product_ivory_pharmd_coat_1796305218519.jpg";
+import longWardCoatImg from "../assets/images/product_long_ward_coat_1796305236360.jpg";
 import navyBlazerImg from "../assets/images/product_navy_blazer_coat_1796294702255.jpg";
+import navyScrubImg from "../assets/images/product_navy_scrub_set_1796305219145.jpg";
 import pharmdCoatImg from "../assets/images/product_pharmd_coat_1796294701283.jpg";
+import whiteScrubImg from "../assets/images/product_white_scrub_set_1796305236467.jpg";
 import type { GarmentColor } from "../types";
 
 const BUNDLED_IMAGE_MAP: Record<string, string> = {
   "/src/assets/images/product_aurelia_labcoat_1796294701868.jpg": aureliaImg,
   "/src/assets/images/product_blush_scrub_1796294701523.jpg": blushScrubImg,
+  "/src/assets/images/product_burgundy_labcoat_1796305218419.jpg":
+    burgundyLabcoatImg,
   "/src/assets/images/product_burgundy_scrub_1796294701620.jpg":
     burgundyScrubImg,
+  "/src/assets/images/product_ivory_pharmd_coat_1796305218519.jpg":
+    ivoryPharmdImg,
+  "/src/assets/images/product_long_ward_coat_1796305236360.jpg":
+    longWardCoatImg,
   "/src/assets/images/product_navy_blazer_coat_1796294702255.jpg":
     navyBlazerImg,
+  "/src/assets/images/product_navy_scrub_set_1796305219145.jpg": navyScrubImg,
   "/src/assets/images/product_pharmd_coat_1796294701283.jpg": pharmdCoatImg,
+  "/src/assets/images/product_white_scrub_set_1796305236467.jpg":
+    whiteScrubImg,
 };
 
 interface ProductVisualProps {

@@ -78,8 +78,20 @@ const IMAGE_PRESETS: { label: string; value: string }[] = [
     value: "/src/assets/images/product_aurelia_labcoat_1796294701868.jpg",
   },
   {
+    label: "Seraphina Burgundy Labcoat Photo",
+    value: "/src/assets/images/product_burgundy_labcoat_1796305218419.jpg",
+  },
+  {
+    label: "Celeste Long Ward Coat Photo",
+    value: "/src/assets/images/product_long_ward_coat_1796305236360.jpg",
+  },
+  {
     label: "Pharm-D Belted Coat Photo",
     value: "/src/assets/images/product_pharmd_coat_1796294701283.jpg",
+  },
+  {
+    label: "Pharm-D Pearl Piped Coat Photo",
+    value: "/src/assets/images/product_ivory_pharmd_coat_1796305218519.jpg",
   },
   {
     label: "Burgundy Scrub Set Photo",
@@ -88,6 +100,14 @@ const IMAGE_PRESETS: { label: string; value: string }[] = [
   {
     label: "Blush Scrub Set Photo",
     value: "/src/assets/images/product_blush_scrub_1796294701523.jpg",
+  },
+  {
+    label: "Midnight Navy Scrub Set Photo",
+    value: "/src/assets/images/product_navy_scrub_set_1796305219145.jpg",
+  },
+  {
+    label: "Alabaster White Scrub Set Photo",
+    value: "/src/assets/images/product_white_scrub_set_1796305236467.jpg",
   },
   {
     label: "Navy Consultation Coat Photo",
@@ -451,7 +471,7 @@ export function AdminDashboard({
               </p>
               <p className="mt-0.5 text-[#1E191B]/75">
                 Add your real garments under the <strong>Products</strong> tab,
-                or publish our 6 starter FAIQORA MED™ designs + promo codes to
+                or publish all 12 curated FAIQORA MED™ designs + promo codes to
                 Cloud Firestore with one click.
               </p>
             </div>
@@ -462,7 +482,7 @@ export function AdminDashboard({
             onClick={() => void handleSeedCatalogClick()}
             className="shrink-0 rounded-lg bg-[#5A1628] px-4 py-2 text-xs font-semibold text-white hover:bg-[#7A1C32] disabled:opacity-60"
           >
-            {seeding ? "Publishing..." : "Publish 6 Starter Garments"}
+            {seeding ? "Publishing..." : "Publish All 12 Garments"}
           </button>
         </div>
       )}
@@ -1004,6 +1024,25 @@ export function AdminDashboard({
 
           {/* Product Inventory List */}
           <div className="lg:col-span-8">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#5A1628]/12 bg-[#FAF6F7] px-4 py-2.5">
+              <p className="text-xs text-[#1E191B]/75">
+                Need to add the new curated designs without touching existing items?
+              </p>
+              <button
+                type="button"
+                disabled={seeding}
+                onClick={() => void handleSeedCatalogClick()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#5A1628] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#7A1C32] disabled:opacity-60"
+              >
+                <Database className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {seeding
+                    ? "Syncing..."
+                    : "Publish Missing Curated Garments (12 Total)"}
+                </span>
+              </button>
+            </div>
+
             <div className="overflow-x-auto rounded-xl border border-[#5A1628]/12 bg-white">
               <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                 <thead>

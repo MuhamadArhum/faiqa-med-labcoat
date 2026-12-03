@@ -656,8 +656,8 @@ export async function removeAdminMemberInFirestore(uid: string): Promise<void> {
 }
 
 /**
- * Publishes the 6 starter FAIQORA MED garments + default promo codes into Firestore
- * (only when those collections are empty). Does NOT insert dummy orders.
+ * Publishes any missing curated FAIQORA MED garments + default promo codes into
+ * Firestore by document ID, without overwriting existing customized products.
  */
 export async function seedStarterCatalogToFirestore(): Promise<{
   productsAdded: number;
@@ -677,43 +677,48 @@ export async function seedStarterCatalogToFirestore(): Promise<{
       getDocs(collection(db, "promoCodes")),
     ]);
 
+    const existingProductIds = new Set(
+      existingProductsSnap.docs.map((docSnap) => docSnap.id)
+    );
+    const existingPromoIds = new Set(
+      existingPromosSnap.docs.map((docSnap) => docSnap.id)
+    );
+
     const batch = writeBatch(db);
 
-    if (existingProductsSnap.empty) {
-      for (const prod of SEED_PRODUCTS) {
-        batch.set(doc(db, "products", prod.id), {
-          id: prod.id,
-          name: prod.name,
-          category: prod.category,
-          pricePKR: prod.pricePKR,
-          description: prod.description,
-          fabricNote: prod.fabricNote,
-          colors: prod.colors,
-          sizes: prod.sizes,
-          image: prod.image,
-          popularity: prod.popularity,
-          inStock: prod.inStock,
-          ...(prod.badge ? { badge: prod.badge } : {}),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        productsAdded += 1;
-      }
+    for (const prod of SEED_PRODUCTS) {
+      if (existingProductIds.has(prod.id)) continue;
+      batch.set(doc(db, "products", prod.id), {
+        id: prod.id,
+        name: prod.name,
+        category: prod.category,
+        pricePKR: prod.pricePKR,
+        description: prod.description,
+        fabricNote: prod.fabricNote,
+        colors: prod.colors,
+        sizes: prod.sizes,
+        image: prod.image,
+        popularity: prod.popularity,
+        inStock: prod.inStock,
+        ...(prod.badge ? { badge: prod.badge } : {}),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      productsAdded += 1;
     }
 
-    if (existingPromosSnap.empty) {
-      for (const promo of Object.values(PROMO_CODES)) {
-        batch.set(doc(db, "promoCodes", promo.code), {
-          code: promo.code,
-          type: promo.type,
-          value: promo.value,
-          label: promo.label,
-          active: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        promosAdded += 1;
-      }
+    for (const promo of Object.values(PROMO_CODES)) {
+      if (existingPromoIds.has(promo.code)) continue;
+      batch.set(doc(db, "promoCodes", promo.code), {
+        code: promo.code,
+        type: promo.type,
+        value: promo.value,
+        label: promo.label,
+        active: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      promosAdded += 1;
     }
 
     if (productsAdded > 0 || promosAdded > 0) {

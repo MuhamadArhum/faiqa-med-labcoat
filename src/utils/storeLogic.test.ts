@@ -91,7 +91,7 @@ test("filterAndSortProducts filters by category/search and sorts by price", () =
     searchQuery: "",
     sort: "popular",
   });
-  assert.equal(pharmD.length, 2);
+  assert.equal(pharmD.length, 4);
 
   const asc = filterAndSortProducts(SEED_PRODUCTS, {
     category: "All Products",
