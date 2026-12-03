@@ -1,0 +1,6 @@
+{
+  "name": "FAIQORA MED™ — Designer Labcoats",
+  "description": "Tailored designer lab coats, clinical scrubs, and custom-embroidered Pharm-D editions. Wear Your Profession.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
