@@ -1,0 +1,640 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+  type Unsubscribe,
+} from "firebase/firestore";
+import { PROMO_CODES } from "../config";
+import { SEED_ORDERS, SEED_PRODUCTS } from "../data/seedData";
+import { db, handleFirestoreError, OperationType } from "../firebase";
+import type {
+  AdminMember,
+  CartItem,
+  CustomerDetails,
+  Order,
+  OrderStatus,
+  OrderTrackingInfo,
+  Product,
+  PromoCodeRule,
+} from "../types";
+import { calculateCartTotals } from "../utils/storeLogic";
+
+function timestampToIso(val: unknown): string {
+  if (val instanceof Timestamp) {
+    return val.toDate().toISOString();
+  }
+  if (typeof val === "string" && val) {
+    return val;
+  }
+  return new Date().toISOString();
+}
+
+export function generateFirestoreOrderId(): string {
+  const num = 100000 + Math.floor(Math.random() * 899999);
+  return `FM-${num}`;
+}
+
+export function subscribeProducts(
+  onData: (products: Product[], fromFirestore: boolean) => void
+): Unsubscribe {
+  const path = "products";
+  const q = query(
+    collection(db, path),
+    where("inStock", "in", [true, false])
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      if (snapshot.empty) {
+        onData(SEED_PRODUCTS, false);
+        return;
+      }
+      const list: Product[] = snapshot.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: String(d.id ?? docSnap.id),
+          name: String(d.name ?? ""),
+          category: d.category as Product["category"],
+          pricePKR: Number(d.pricePKR ?? 0),
+          description: String(d.description ?? ""),
+          fabricNote: String(d.fabricNote ?? ""),
+          colors: Array.isArray(d.colors) ? d.colors : ["White"],
+          sizes: Array.isArray(d.sizes) ? d.sizes : ["M"],
+          image: String(d.image ?? "svg:ward-short-coat"),
+          popularity: Number(d.popularity ?? 80),
+          inStock: Boolean(d.inStock),
+          ...(typeof d.badge === "string" && d.badge
+            ? { badge: d.badge }
+            : {}),
+        };
+      });
+      list.sort((a, b) => b.popularity - a.popularity);
+      onData(list, true);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeOrders(
+  onData: (orders: Order[]) => void
+): Unsubscribe {
+  const path = "orders";
+  const q = query(collection(db, path), orderBy("createdAt", "desc"));
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: Order[] = snapshot.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: String(d.id ?? docSnap.id),
+          createdAt: timestampToIso(d.createdAt),
+          items: (Array.isArray(d.items) ? d.items : []) as CartItem[],
+          customer: d.customer as CustomerDetails,
+          subtotalPKR: Number(d.subtotalPKR ?? 0),
+          discountPKR: Number(d.discountPKR ?? 0),
+          promoCode: typeof d.promoCode === "string" ? d.promoCode : null,
+          deliveryFeePKR: Number(d.deliveryFeePKR ?? 0),
+          totalPKR: Number(d.totalPKR ?? 0),
+          status: (d.status ?? "Pending") as OrderStatus,
+          ...(typeof d.adminNote === "string" && d.adminNote
+            ? { adminNote: d.adminNote }
+            : {}),
+        };
+      });
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribePromoCodes(
+  onData: (promos: PromoCodeRule[]) => void
+): Unsubscribe {
+  const path = "promoCodes";
+  return onSnapshot(
+    collection(db, path),
+    (snapshot) => {
+      const list: PromoCodeRule[] = snapshot.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          code: String(d.code ?? docSnap.id),
+          type: d.type === "fixed" ? "fixed" : "percent",
+          value: Number(d.value ?? 0),
+          label: String(d.label ?? ""),
+          active: Boolean(d.active),
+        };
+      });
+      list.sort((a, b) => a.code.localeCompare(b.code));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeAdmins(
+  onData: (admins: AdminMember[]) => void
+): Unsubscribe {
+  const path = "admins";
+  return onSnapshot(
+    collection(db, path),
+    (snapshot) => {
+      const list: AdminMember[] = snapshot.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          uid: String(d.uid ?? docSnap.id),
+          email: String(d.email ?? ""),
+          label: String(d.label ?? "Admin"),
+          addedBy: String(d.addedBy ?? ""),
+          createdAt: timestampToIso(d.createdAt),
+        };
+      });
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function lookupPromoCodeFromFirestore(
+  codeInput: string
+): Promise<PromoCodeRule | null> {
+  const normalized = codeInput.trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,24}$/.test(normalized)) {
+    return null;
+  }
+
+  const path = `promoCodes/${normalized}`;
+  try {
+    const snap = await getDoc(doc(db, "promoCodes", normalized));
+    if (snap.exists()) {
+      const d = snap.data();
+      if (!d.active) return null;
+      return {
+        code: String(d.code ?? normalized),
+        type: d.type === "fixed" ? "fixed" : "percent",
+        value: Number(d.value ?? 0),
+        label: String(d.label ?? ""),
+        active: Boolean(d.active),
+      };
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+
+  // Fallback to default config promos before admin seeds promoCodes collection
+  const builtIn = PROMO_CODES[normalized];
+  if (builtIn) {
+    return {
+      code: builtIn.code,
+      type: builtIn.type,
+      value: builtIn.value,
+      label: builtIn.label,
+      active: true,
+    };
+  }
+  return null;
+}
+
+export async function placeOrderInFirestore({
+  items,
+  customer,
+  promoCode,
+  promoRule,
+}: {
+  items: CartItem[];
+  customer: CustomerDetails;
+  promoCode: string | null;
+  promoRule: PromoCodeRule | null;
+}): Promise<Order> {
+  const orderId = generateFirestoreOrderId();
+  const totals = calculateCartTotals(items, promoCode, promoRule);
+
+  const cleanCustomer: CustomerDetails = {
+    fullName: customer.fullName.trim().slice(0, 80),
+    phone: customer.phone.trim().slice(0, 20),
+    city: customer.city.trim().slice(0, 60),
+    address: customer.address.trim().slice(0, 300),
+    notes: customer.notes.trim().slice(0, 300),
+    paymentMethod: customer.paymentMethod,
+  };
+
+  const cleanItems: CartItem[] = items.slice(0, 25).map((item) => ({
+    cartItemId: item.cartItemId.slice(0, 220),
+    productId: item.productId.slice(0, 128),
+    name: item.name.slice(0, 120),
+    category: item.category,
+    pricePKR: Math.round(item.pricePKR),
+    color: item.color,
+    size: item.size,
+    embroidery: item.embroidery.trim().slice(0, 40),
+    quantity: Math.max(1, Math.min(50, Math.round(item.quantity))),
+    image: item.image.slice(0, 300),
+  }));
+
+  const nowIso = new Date().toISOString();
+  const orderDocPayload = {
+    id: orderId,
+    items: cleanItems,
+    customer: cleanCustomer,
+    subtotalPKR: Math.round(totals.subtotalPKR),
+    discountPKR: Math.round(totals.discountPKR),
+    promoCode: totals.appliedPromoCode
+      ? totals.appliedPromoCode.slice(0, 32)
+      : null,
+    deliveryFeePKR: Math.round(totals.deliveryFeePKR),
+    totalPKR: Math.round(totals.totalPKR),
+    status: "Pending" as OrderStatus,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const trackingDocPayload = {
+    orderId,
+    city: cleanCustomer.city,
+    paymentMethod: cleanCustomer.paymentMethod,
+    status: "Pending" as OrderStatus,
+    totalPKR: Math.round(totals.totalPKR),
+    itemCount: Math.max(1, Math.min(100, totals.itemCount)),
+    itemsSummary: cleanItems.map((item) => ({
+      name: item.name,
+      color: item.color,
+      size: item.size,
+      quantity: item.quantity,
+      pricePKR: item.pricePKR,
+    })),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, "orders", orderId), orderDocPayload);
+  batch.set(doc(db, "orderTracking", orderId), trackingDocPayload);
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `orders/${orderId}`);
+  }
+
+  return {
+    id: orderId,
+    createdAt: nowIso,
+    items: cleanItems,
+    customer: cleanCustomer,
+    subtotalPKR: orderDocPayload.subtotalPKR,
+    discountPKR: orderDocPayload.discountPKR,
+    promoCode: orderDocPayload.promoCode,
+    deliveryFeePKR: orderDocPayload.deliveryFeePKR,
+    totalPKR: orderDocPayload.totalPKR,
+    status: "Pending",
+  };
+}
+
+export async function lookupOrderTracking(
+  orderIdInput: string
+): Promise<OrderTrackingInfo | null> {
+  const normalized = orderIdInput.trim().replace(/^#/, "").toUpperCase();
+  if (!/^FM-[0-9]{4,8}$/.test(normalized)) {
+    return null;
+  }
+  const path = `orderTracking/${normalized}`;
+  try {
+    const snap = await getDoc(doc(db, "orderTracking", normalized));
+    if (!snap.exists()) {
+      return null;
+    }
+    const d = snap.data();
+    return {
+      orderId: String(d.orderId ?? normalized),
+      city: String(d.city ?? ""),
+      paymentMethod: d.paymentMethod as OrderTrackingInfo["paymentMethod"],
+      status: d.status as OrderStatus,
+      totalPKR: Number(d.totalPKR ?? 0),
+      itemCount: Number(d.itemCount ?? 0),
+      itemsSummary: (Array.isArray(d.itemsSummary) ? d.itemsSummary : []) as OrderTrackingInfo["itemsSummary"],
+      createdAt: timestampToIso(d.createdAt),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function updateOrderInFirestore(
+  orderId: string,
+  updates: { status: OrderStatus; adminNote?: string }
+): Promise<void> {
+  const batch = writeBatch(db);
+  const cleanNote = updates.adminNote?.trim().slice(0, 300);
+
+  batch.update(doc(db, "orders", orderId), {
+    status: updates.status,
+    ...(cleanNote ? { adminNote: cleanNote } : {}),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.update(doc(db, "orderTracking", orderId), {
+    status: updates.status,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
+  }
+}
+
+export async function deleteOrderInFirestore(orderId: string): Promise<void> {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "orders", orderId));
+  batch.delete(doc(db, "orderTracking", orderId));
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `orders/${orderId}`);
+  }
+}
+
+export async function upsertProductInFirestore(
+  product: Product,
+  isNew: boolean
+): Promise<void> {
+  const cleanId = product.id.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 128);
+  const path = `products/${cleanId}`;
+  const cleanBadge = product.badge?.trim().slice(0, 40);
+
+  const payload = {
+    id: cleanId,
+    name: product.name.trim().slice(0, 100),
+    category: product.category,
+    pricePKR: Math.max(100, Math.min(500000, Math.round(product.pricePKR))),
+    description: product.description.trim().slice(0, 600),
+    fabricNote: product.fabricNote.trim().slice(0, 140),
+    colors: product.colors.slice(0, 6),
+    sizes: product.sizes.slice(0, 8),
+    image: product.image.trim().slice(0, 300),
+    popularity: Math.max(0, Math.min(1000, Math.round(product.popularity))),
+    inStock: Boolean(product.inStock),
+    ...(cleanBadge ? { badge: cleanBadge } : {}),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (isNew) {
+      await setDoc(doc(db, "products", cleanId), {
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(db, "products", cleanId), payload);
+    }
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      path
+    );
+  }
+}
+
+export async function toggleProductStockInFirestore(
+  productId: string,
+  nextInStock: boolean
+): Promise<void> {
+  const path = `products/${productId}`;
+  try {
+    await updateDoc(doc(db, "products", productId), {
+      inStock: nextInStock,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateProductPriceInFirestore(
+  productId: string,
+  newPricePKR: number
+): Promise<void> {
+  const path = `products/${productId}`;
+  try {
+    await updateDoc(doc(db, "products", productId), {
+      pricePKR: Math.max(100, Math.min(500000, Math.round(newPricePKR))),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteProductInFirestore(productId: string): Promise<void> {
+  const path = `products/${productId}`;
+  try {
+    await deleteDoc(doc(db, "products", productId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function upsertPromoCodeInFirestore(
+  promo: PromoCodeRule,
+  isNew: boolean
+): Promise<void> {
+  const cleanCode = promo.code
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, "")
+    .slice(0, 24);
+  const path = `promoCodes/${cleanCode}`;
+  const payload = {
+    code: cleanCode,
+    type: promo.type,
+    value: Math.max(1, Math.min(100000, Math.round(promo.value))),
+    label: promo.label.trim().slice(0, 80),
+    active: Boolean(promo.active),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (isNew) {
+      await setDoc(doc(db, "promoCodes", cleanCode), {
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(db, "promoCodes", cleanCode), payload);
+    }
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      path
+    );
+  }
+}
+
+export async function deletePromoCodeInFirestore(code: string): Promise<void> {
+  const path = `promoCodes/${code}`;
+  try {
+    await deleteDoc(doc(db, "promoCodes", code));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addAdminMemberInFirestore(member: {
+  uid: string;
+  email: string;
+  label: string;
+  addedBy: string;
+}): Promise<void> {
+  const cleanUid = member.uid.trim().slice(0, 128);
+  const path = `admins/${cleanUid}`;
+  try {
+    await setDoc(doc(db, "admins", cleanUid), {
+      uid: cleanUid,
+      email: member.email.trim().slice(0, 120),
+      label: member.label.trim().slice(0, 60),
+      addedBy: member.addedBy.trim().slice(0, 120),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function removeAdminMemberInFirestore(uid: string): Promise<void> {
+  const path = `admins/${uid}`;
+  try {
+    await deleteDoc(doc(db, "admins", uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function seedStorefrontToFirestore(): Promise<{
+  productsAdded: number;
+  ordersAdded: number;
+  promosAdded: number;
+}> {
+  let productsAdded = 0;
+  let ordersAdded = 0;
+  let promosAdded = 0;
+
+  try {
+    const [existingProductsSnap, existingOrdersSnap, existingPromosSnap] =
+      await Promise.all([
+        getDocs(
+          query(
+            collection(db, "products"),
+            where("inStock", "in", [true, false])
+          )
+        ),
+        getDocs(collection(db, "orders")),
+        getDocs(collection(db, "promoCodes")),
+      ]);
+
+    const batch = writeBatch(db);
+
+    if (existingProductsSnap.empty) {
+      for (const prod of SEED_PRODUCTS) {
+        batch.set(doc(db, "products", prod.id), {
+          id: prod.id,
+          name: prod.name,
+          category: prod.category,
+          pricePKR: prod.pricePKR,
+          description: prod.description,
+          fabricNote: prod.fabricNote,
+          colors: prod.colors,
+          sizes: prod.sizes,
+          image: prod.image,
+          popularity: prod.popularity,
+          inStock: prod.inStock,
+          ...(prod.badge ? { badge: prod.badge } : {}),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        productsAdded += 1;
+      }
+    }
+
+    if (existingOrdersSnap.empty) {
+      for (const ord of SEED_ORDERS) {
+        batch.set(doc(db, "orders", ord.id), {
+          id: ord.id,
+          items: ord.items,
+          customer: ord.customer,
+          subtotalPKR: ord.subtotalPKR,
+          discountPKR: ord.discountPKR,
+          promoCode: ord.promoCode,
+          deliveryFeePKR: ord.deliveryFeePKR,
+          totalPKR: ord.totalPKR,
+          status: ord.status,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, "orderTracking", ord.id), {
+          orderId: ord.id,
+          city: ord.customer.city,
+          paymentMethod: ord.customer.paymentMethod,
+          status: ord.status,
+          totalPKR: ord.totalPKR,
+          itemCount: ord.items.reduce((sum, i) => sum + i.quantity, 0),
+          itemsSummary: ord.items.map((item) => ({
+            name: item.name,
+            color: item.color,
+            size: item.size,
+            quantity: item.quantity,
+            pricePKR: item.pricePKR,
+          })),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        ordersAdded += 1;
+      }
+    }
+
+    if (existingPromosSnap.empty) {
+      for (const promo of Object.values(PROMO_CODES)) {
+        batch.set(doc(db, "promoCodes", promo.code), {
+          code: promo.code,
+          type: promo.type,
+          value: promo.value,
+          label: promo.label,
+          active: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        promosAdded += 1;
+      }
+    }
+
+    if (productsAdded > 0 || ordersAdded > 0 || promosAdded > 0) {
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, "seedStorefront");
+  }
+
+  return { productsAdded, ordersAdded, promosAdded };
+}

@@ -45,7 +45,14 @@ export function validatePromoCode(codeInput: string): {
 
 export function calculateCartTotals(
   items: CartItem[],
-  promoCodeInput?: string | null
+  promoCodeInput?: string | null,
+  customPromoRule?: {
+    code: string;
+    type: "percent" | "fixed";
+    value: number;
+    label: string;
+    active?: boolean;
+  } | null
 ): CartTotals {
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const subtotalPKR = items.reduce(
@@ -57,10 +64,15 @@ export function calculateCartTotals(
   let appliedPromoCode: string | null = null;
   let promoLabel: string | null = null;
 
-  if (promoCodeInput) {
+  if (promoCodeInput && subtotalPKR > 0) {
     const normalized = promoCodeInput.trim().toUpperCase();
-    const promo = PROMO_CODES[normalized];
-    if (promo && subtotalPKR > 0) {
+    const promo =
+      customPromoRule &&
+      customPromoRule.code.toUpperCase() === normalized &&
+      customPromoRule.active !== false
+        ? customPromoRule
+        : PROMO_CODES[normalized];
+    if (promo) {
       appliedPromoCode = promo.code;
       promoLabel = promo.label;
       discountPKR =

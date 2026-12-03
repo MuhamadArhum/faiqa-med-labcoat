@@ -10,6 +10,7 @@ interface HeaderProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   cartCount: number;
+  isAdmin?: boolean;
   onOpenCart: () => void;
   onOpenTracking: () => void;
 }
@@ -29,6 +30,7 @@ export function Header({
   searchQuery,
   onSearchChange,
   cartCount,
+  isAdmin = false,
   onOpenCart,
   onOpenTracking,
 }: HeaderProps) {
@@ -170,6 +172,13 @@ export function Header({
             <span className="hidden sm:inline">
               {activeView === "admin" ? "Storefront" : "Admin Panel"}
             </span>
+            {isAdmin && (
+              <span
+                className="h-2 w-2 rounded-full bg-emerald-500"
+                title="Admin signed in"
+                aria-hidden="true"
+              />
+            )}
           </button>
 
           <button

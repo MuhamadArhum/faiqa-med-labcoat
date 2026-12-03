@@ -1,0 +1,315 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Tailored clinical garment (labcoat or scrub set) available in the FAIQORA MED storefront catalog.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Designer Labcoats", "Scrub Sets", "Pharm-D Edition"]
+        },
+        "pricePKR": {
+          "type": "number"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "fabricNote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "colors": {
+          "type": "array"
+        },
+        "sizes": {
+          "type": "array"
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "popularity": {
+          "type": "number"
+        },
+        "inStock": {
+          "type": "boolean"
+        },
+        "badge": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "pricePKR",
+        "description",
+        "fabricNote",
+        "colors",
+        "sizes",
+        "image",
+        "popularity",
+        "inStock",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Full customer order including private delivery PII, visible exclusively to verified FAIQORA MED admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 16,
+          "pattern": "^FM-[0-9]{4,8}$"
+        },
+        "items": {
+          "type": "array"
+        },
+        "customer": {
+          "type": "object"
+        },
+        "subtotalPKR": {
+          "type": "number"
+        },
+        "discountPKR": {
+          "type": "number"
+        },
+        "promoCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "deliveryFeePKR": {
+          "type": "number"
+        },
+        "totalPKR": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending",
+            "Confirmed",
+            "In Embroidery/Tailoring",
+            "Dispatched",
+            "Delivered",
+            "Cancelled"
+          ]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "items",
+        "customer",
+        "subtotalPKR",
+        "discountPKR",
+        "promoCode",
+        "deliveryFeePKR",
+        "totalPKR",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderTracking": {
+      "title": "OrderTracking",
+      "description": "PII-free public order status projection readable only by exact Order ID lookup.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 16,
+          "pattern": "^FM-[0-9]{4,8}$"
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Cash on Delivery", "Bank Transfer"]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending",
+            "Confirmed",
+            "In Embroidery/Tailoring",
+            "Dispatched",
+            "Delivered",
+            "Cancelled"
+          ]
+        },
+        "totalPKR": {
+          "type": "number"
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "itemsSummary": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "city",
+        "paymentMethod",
+        "status",
+        "totalPKR",
+        "itemCount",
+        "itemsSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PromoCode": {
+      "title": "PromoCode",
+      "description": "Storefront promo discount rule managed by admins and queried individually by exact code.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["percent", "fixed"]
+        },
+        "value": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "type",
+        "value",
+        "label",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized admin user document checked via exists() for secondary store managers.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "label": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "label", "addedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Publicly browsable garment catalog; mutations restricted exclusively to verified admins."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Private order records containing customer PII; public create-only for checkout, read/update/delete strictly admin-only."
+    },
+    "/orderTracking/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderTracking" },
+      "description": "PII-free order tracking projection atomically written alongside /orders/{orderId}; single-doc get by exact Order ID, no public listing."
+    },
+    "/promoCodes/{code}": {
+      "schema": { "$ref": "#/entities/PromoCode" },
+      "description": "Discount promo codes; single-doc get by exact code for storefront validation, full CRUD and listing strictly admin-only."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Authorized admin UIDs allowlist; only verified admins can read or manage admin members."
+    }
+  }
+}

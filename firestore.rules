@@ -1,0 +1,315 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Security & Identity Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOrderId(id) {
+      return id is string && id.size() >= 7 && id.size() <= 16 && id.matches('^FM-[0-9]{4,8}$');
+    }
+
+    function isValidPromoId(code) {
+      return code is string && code.size() >= 3 && code.size() <= 24 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'muhamadarhum425@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isEmailVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll([
+          'id', 'name', 'category', 'pricePKR', 'description', 'fabricNote',
+          'colors', 'sizes', 'image', 'popularity', 'inStock', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'category', 'pricePKR', 'description', 'fabricNote',
+          'colors', 'sizes', 'image', 'popularity', 'inStock', 'badge', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == productId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.category in ['Designer Labcoats', 'Scrub Sets', 'Pharm-D Edition']
+        && data.pricePKR is number && data.pricePKR >= 100 && data.pricePKR <= 500000
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 600
+        && data.fabricNote is string && data.fabricNote.size() >= 1 && data.fabricNote.size() <= 140
+        && data.colors is list && data.colors.size() >= 1 && data.colors.size() <= 6 && data.colors[0] is string
+        && data.sizes is list && data.sizes.size() >= 1 && data.sizes.size() <= 8 && data.sizes[0] is string
+        && data.image is string && data.image.size() >= 1 && data.image.size() <= 300
+        && data.popularity is number && data.popularity >= 0 && data.popularity <= 1000
+        && data.inStock is bool
+        && (!('badge' in data) || (data.badge is string && data.badge.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomerMap(cust) {
+      return cust is map
+        && cust.keys().hasAll(['fullName', 'phone', 'city', 'address', 'notes', 'paymentMethod'])
+        && cust.keys().hasOnly(['fullName', 'phone', 'city', 'address', 'notes', 'paymentMethod'])
+        && cust.fullName is string && cust.fullName.size() >= 2 && cust.fullName.size() <= 80
+        && cust.phone is string && cust.phone.size() >= 10 && cust.phone.size() <= 20
+        && cust.city is string && cust.city.size() >= 2 && cust.city.size() <= 60
+        && cust.address is string && cust.address.size() >= 8 && cust.address.size() <= 300
+        && cust.notes is string && cust.notes.size() <= 300
+        && cust.paymentMethod in ['Cash on Delivery', 'Bank Transfer'];
+    }
+
+    function isValidOrderItemMap(item) {
+      return item is map
+        && item.keys().hasAll([
+          'cartItemId', 'productId', 'name', 'category', 'pricePKR',
+          'color', 'size', 'embroidery', 'quantity', 'image'
+        ])
+        && item.keys().hasOnly([
+          'cartItemId', 'productId', 'name', 'category', 'pricePKR',
+          'color', 'size', 'embroidery', 'quantity', 'image'
+        ])
+        && item.cartItemId is string && item.cartItemId.size() >= 1 && item.cartItemId.size() <= 220
+        && item.productId is string && item.productId.size() >= 2 && item.productId.size() <= 128
+        && item.name is string && item.name.size() >= 2 && item.name.size() <= 120
+        && item.category in ['Designer Labcoats', 'Scrub Sets', 'Pharm-D Edition']
+        && item.pricePKR is number && item.pricePKR >= 100 && item.pricePKR <= 500000
+        && item.color in ['White', 'Burgundy', 'Blush', 'Navy']
+        && item.size in ['XS', 'S', 'M', 'L', 'XL']
+        && item.embroidery is string && item.embroidery.size() <= 40
+        && item.quantity is int && item.quantity >= 1 && item.quantity <= 50
+        && item.image is string && item.image.size() >= 1 && item.image.size() <= 300;
+    }
+
+    function isValidOrder(data, orderId) {
+      return data.keys().hasAll([
+          'id', 'items', 'customer', 'subtotalPKR', 'discountPKR',
+          'promoCode', 'deliveryFeePKR', 'totalPKR', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'items', 'customer', 'subtotalPKR', 'discountPKR',
+          'promoCode', 'deliveryFeePKR', 'totalPKR', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == orderId && isValidOrderId(data.id)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 25
+        && isValidOrderItemMap(data.items[0])
+        && isValidCustomerMap(data.customer)
+        && data.subtotalPKR is number && data.subtotalPKR > 0 && data.subtotalPKR <= 5000000
+        && data.discountPKR is number && data.discountPKR >= 0 && data.discountPKR <= data.subtotalPKR
+        && (data.promoCode == null || (data.promoCode is string && data.promoCode.size() <= 32))
+        && data.deliveryFeePKR is number && data.deliveryFeePKR >= 0 && data.deliveryFeePKR <= 10000
+        && data.totalPKR is number && data.totalPKR > 0 && data.totalPKR <= 5000000
+        && data.status in ['Pending', 'Confirmed', 'In Embroidery/Tailoring', 'Dispatched', 'Delivered', 'Cancelled']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrackingItemMap(item) {
+      return item is map
+        && item.keys().hasAll(['name', 'color', 'size', 'quantity', 'pricePKR'])
+        && item.keys().hasOnly(['name', 'color', 'size', 'quantity', 'pricePKR'])
+        && item.name is string && item.name.size() >= 2 && item.name.size() <= 120
+        && item.color in ['White', 'Burgundy', 'Blush', 'Navy']
+        && item.size in ['XS', 'S', 'M', 'L', 'XL']
+        && item.quantity is int && item.quantity >= 1 && item.quantity <= 50
+        && item.pricePKR is number && item.pricePKR >= 100 && item.pricePKR <= 500000;
+    }
+
+    function isValidOrderTracking(data, orderId) {
+      return data.keys().hasAll([
+          'orderId', 'city', 'paymentMethod', 'status',
+          'totalPKR', 'itemCount', 'itemsSummary', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'city', 'paymentMethod', 'status',
+          'totalPKR', 'itemCount', 'itemsSummary', 'createdAt', 'updatedAt'
+        ])
+        && data.orderId is string && data.orderId == orderId && isValidOrderId(data.orderId)
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.paymentMethod in ['Cash on Delivery', 'Bank Transfer']
+        && data.status in ['Pending', 'Confirmed', 'In Embroidery/Tailoring', 'Dispatched', 'Delivered', 'Cancelled']
+        && data.totalPKR is number && data.totalPKR > 0 && data.totalPKR <= 5000000
+        && data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 100
+        && data.itemsSummary is list && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 25
+        && isValidTrackingItemMap(data.itemsSummary[0])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPromoCode(data, code) {
+      return data.keys().hasAll(['code', 'type', 'value', 'label', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'type', 'value', 'label', 'active', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code == code && isValidPromoId(data.code)
+        && data.type in ['percent', 'fixed']
+        && data.value is number && data.value > 0 && data.value <= 100000
+        && data.label is string && data.label.size() >= 2 && data.label.size() <= 80
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMember(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'label', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'label', 'addedBy', 'createdAt'])
+        && data.uid is string && data.uid == adminUid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.label is string && data.label.size() >= 2 && data.label.size() <= 60
+        && data.addedBy is string && data.addedBy.size() >= 2 && data.addedBy.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules (Denial-of-Wallet order: Auth -> Static -> Relational)
+    // -------------------------------------------------------------------------
+    match /products/{productId} {
+      // Public catalog contains zero PII
+      allow get: if isValidId(productId);
+      allow list: if resource.data.inStock is bool;
+
+      allow create: if isEmailVerified()
+        && isValidId(productId)
+        && isValidProduct(incoming(), productId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isEmailVerified()
+        && isValidId(productId)
+        && isValidProduct(incoming(), productId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'pricePKR', 'description', 'fabricNote',
+          'colors', 'sizes', 'image', 'popularity', 'inStock', 'badge', 'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isEmailVerified() && isValidId(productId) && isAdmin();
+    }
+
+    match /orders/{orderId} {
+      // PII-protected: strictly admin-only reads & mutations
+      allow get: if isValidOrderId(orderId) && isAdmin();
+      allow list: if isAdmin();
+
+      // Storefront checkout create: enforced Pending status (unless admin seeding), server timestamps, atomic tracking sync
+      allow create: if isValidOrderId(orderId)
+        && isValidOrder(incoming(), orderId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status == 'Pending' || isAdmin())
+        && existsAfter(/databases/$(database)/documents/orderTracking/$(orderId));
+
+      allow update: if isEmailVerified()
+        && isValidOrderId(orderId)
+        && isValidOrder(incoming(), orderId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isEmailVerified() && isValidOrderId(orderId) && isAdmin();
+    }
+
+    match /orderTracking/{orderId} {
+      // PII-free public order lookup by exact Order ID only; listing restricted to admin
+      allow get: if isValidOrderId(orderId);
+      allow list: if isAdmin();
+
+      allow create: if isValidOrderId(orderId)
+        && isValidOrderTracking(incoming(), orderId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status == 'Pending' || isAdmin())
+        && existsAfter(/databases/$(database)/documents/orders/$(orderId));
+
+      allow update: if isEmailVerified()
+        && isValidOrderId(orderId)
+        && isValidOrderTracking(incoming(), orderId)
+        && incoming().orderId == existing().orderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isEmailVerified() && isValidOrderId(orderId) && isAdmin();
+    }
+
+    match /promoCodes/{code} {
+      // Exact promo code check only; listing restricted to admin
+      allow get: if isValidPromoId(code);
+      allow list: if isAdmin();
+
+      allow create: if isEmailVerified()
+        && isValidPromoId(code)
+        && isValidPromoCode(incoming(), code)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isEmailVerified()
+        && isValidPromoId(code)
+        && isValidPromoCode(incoming(), code)
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'value', 'label', 'active', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isEmailVerified() && isValidPromoId(code) && isAdmin();
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isEmailVerified()
+        && isValidId(adminUid)
+        && isValidAdminMember(incoming(), adminUid)
+        && incoming().createdAt == request.time
+        && isAdmin();
+
+      allow update: if isEmailVerified()
+        && isValidId(adminUid)
+        && isValidAdminMember(incoming(), adminUid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'label'])
+        && isAdmin();
+
+      allow delete: if isEmailVerified() && isValidId(adminUid) && isAdmin();
+    }
+  }
+}

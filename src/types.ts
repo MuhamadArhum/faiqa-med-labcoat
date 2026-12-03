@@ -86,6 +86,42 @@ export interface Order {
   deliveryFeePKR: number;
   totalPKR: number;
   status: OrderStatus;
+  adminNote?: string;
+}
+
+export interface TrackingItemSummary {
+  name: string;
+  color: GarmentColor;
+  size: GarmentSize;
+  quantity: number;
+  pricePKR: number;
+}
+
+export interface OrderTrackingInfo {
+  orderId: string;
+  city: string;
+  paymentMethod: PaymentMethod;
+  status: OrderStatus;
+  totalPKR: number;
+  itemCount: number;
+  itemsSummary: TrackingItemSummary[];
+  createdAt: string;
+}
+
+export interface PromoCodeRule {
+  code: string;
+  type: "percent" | "fixed";
+  value: number;
+  label: string;
+  active: boolean;
+}
+
+export interface AdminMember {
+  uid: string;
+  email: string;
+  label: string;
+  addedBy: string;
+  createdAt: string;
 }
 
 export interface OrderMetrics {

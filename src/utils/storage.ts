@@ -66,3 +66,12 @@ export function loadPromo(): string | null {
 export function savePromo(promo: string | null): void {
   safeWrite(KEYS.promo, promo);
 }
+
+export function loadRecentOrderIds(): string[] {
+  const stored = safeRead<string[] | null>("faiqora_med_recent_orders_v1", null);
+  return Array.isArray(stored) ? stored : [];
+}
+
+export function saveRecentOrderIds(ids: string[]): void {
+  safeWrite("faiqora_med_recent_orders_v1", ids.slice(0, 8));
+}

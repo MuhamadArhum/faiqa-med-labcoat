@@ -1,12 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, MessageCircle, PackageSearch, Search, X } from "lucide-react";
-import type { Order, OrderStatus } from "../types";
+import {
+  Check,
+  Loader2,
+  MessageCircle,
+  PackageSearch,
+  Search,
+  X,
+} from "lucide-react";
+import { lookupOrderTracking } from "../services/firestoreService";
+import type { OrderStatus, OrderTrackingInfo } from "../types";
 import { buildSupportWhatsAppUrl, formatPKR } from "../utils/whatsapp";
 
 interface OrderTrackingModalProps {
   open: boolean;
   onClose: () => void;
-  orders: Order[];
+  recentOrderIds: string[];
   initialOrderId?: string;
 }
 
@@ -21,34 +29,59 @@ const PROGRESS_STEPS: OrderStatus[] = [
 export function OrderTrackingModal({
   open,
   onClose,
-  orders,
+  recentOrderIds,
   initialOrderId = "",
 }: OrderTrackingModalProps) {
   const [queryId, setQueryId] = useState(initialOrderId);
-  const [searchedId, setSearchedId] = useState(initialOrderId);
+  const [searchedId, setSearchedId] = useState("");
+  const [matchedOrder, setMatchedOrder] = useState<OrderTrackingInfo | null>(
+    null
+  );
+  const [loading, setLoading] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+
+  const runLookup = async (idToLookup: string) => {
+    const normalized = idToLookup.trim().replace(/^#/, "").toUpperCase();
+    setSearchedId(normalized);
+    if (!normalized) {
+      setMatchedOrder(null);
+      return;
+    }
+    setLoading(true);
+    setLookupError(null);
+    try {
+      const result = await lookupOrderTracking(normalized);
+      setMatchedOrder(result);
+    } catch {
+      setLookupError("Unable to reach tracking database. Please try again.");
+      setMatchedOrder(null);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (open && initialOrderId) {
       setQueryId(initialOrderId);
-      setSearchedId(initialOrderId);
+      void runLookup(initialOrderId);
     }
   }, [open, initialOrderId]);
 
   if (!open) return null;
 
-  const normalizedQuery = searchedId.trim().replace(/^#/, "").toUpperCase();
-  const matchedOrder = normalizedQuery
-    ? orders.find((o) => o.id.toUpperCase() === normalizedQuery) ?? null
-    : null;
-
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    setSearchedId(queryId);
+    void runLookup(queryId);
   };
 
   const activeStepIndex = matchedOrder
     ? PROGRESS_STEPS.indexOf(matchedOrder.status)
     : -1;
+
+  const quickChips =
+    recentOrderIds.length > 0
+      ? recentOrderIds.slice(0, 4)
+      : ["FM-1001", "FM-1002", "FM-1003", "FM-1004"];
 
   return (
     <div
@@ -61,7 +94,7 @@ export function OrderTrackingModal({
         <div className="flex items-start justify-between gap-4 border-b border-[#5A1628]/10 pb-4">
           <div>
             <p className="text-[11px] font-semibold tracking-[0.18em] text-[#7A1C32]">
-              ORDER STATUS LOOKUP
+              LIVE FIRESTORE TRACKING
             </p>
             <h2 className="font-display mt-0.5 text-2xl font-semibold text-[#1E191B]">
               Track Your FAIQORA MED™ Order
@@ -98,45 +131,61 @@ export function OrderTrackingModal({
           </div>
           <button
             type="submit"
-            className="rounded-lg bg-[#5A1628] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#7A1C32]"
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#5A1628] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#7A1C32] disabled:opacity-60"
           >
-            Track
+            {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            <span>Track</span>
           </button>
         </form>
 
-        {/* Quick-sample IDs for convenience */}
+        {/* Quick Order IDs */}
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#1E191B]/60">
-          <span>Recent orders:</span>
-          {orders.slice(0, 4).map((ord) => (
+          <span>
+            {recentOrderIds.length > 0 ? "Your recent orders:" : "Sample IDs:"}
+          </span>
+          {quickChips.map((id) => (
             <button
-              key={ord.id}
+              key={id}
               type="button"
               onClick={() => {
-                setQueryId(ord.id);
-                setSearchedId(ord.id);
+                setQueryId(id);
+                void runLookup(id);
               }}
               className="font-mono-num rounded-md border border-[#5A1628]/15 bg-[#F8ECEF]/60 px-2 py-0.5 text-[11px] font-medium text-[#5A1628] hover:bg-[#F3DCE2]"
             >
-              {ord.id}
+              {id}
             </button>
           ))}
         </div>
 
         {/* Results */}
-        {!normalizedQuery ? (
+        {loading ? (
+          <div className="mt-6 rounded-xl border border-[#5A1628]/10 bg-[#FAF6F7] p-8 text-center">
+            <Loader2 className="mx-auto h-7 w-7 animate-spin text-[#5A1628]" />
+            <p className="mt-2 text-xs font-medium text-[#5A1628]">
+              Looking up Order #{searchedId}...
+            </p>
+          </div>
+        ) : lookupError ? (
+          <div className="mt-6 rounded-xl border border-[#B91C1C]/20 bg-[#FEF2F2] p-5 text-center text-xs text-[#991B1B]">
+            {lookupError}
+          </div>
+        ) : !searchedId ? (
           <div className="mt-6 rounded-xl border border-[#5A1628]/10 bg-[#FAF6F7] p-6 text-center">
             <PackageSearch
               className="mx-auto h-8 w-8 text-[#5A1628]/70"
               aria-hidden="true"
             />
             <p className="mt-2 text-sm font-medium text-[#1E191B]">
-              Enter your Order ID above to view live tailoring &amp; dispatch status.
+              Enter your Order ID above to view live tailoring &amp; dispatch
+              status across any device.
             </p>
           </div>
         ) : !matchedOrder ? (
           <div className="mt-6 rounded-xl border border-[#5A1628]/15 bg-[#F8ECEF]/45 p-5 text-center">
             <p className="text-sm font-semibold text-[#5A1628]">
-              No order found for &ldquo;{normalizedQuery}&rdquo;
+              No order found for &ldquo;{searchedId}&rdquo;
             </p>
             <p className="mt-1 text-xs text-[#1E191B]/65">
               Double-check your Order ID (for example FM-1001) or reach out on
@@ -148,10 +197,11 @@ export function OrderTrackingModal({
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#5A1628]/12 bg-[#F8ECEF]/55 p-4">
               <div>
                 <p className="font-mono-num text-sm font-bold text-[#5A1628]">
-                  Order #{matchedOrder.id}
+                  Order #{matchedOrder.orderId}
                 </p>
                 <p className="mt-0.5 text-xs text-[#1E191B]/70">
-                  {matchedOrder.customer.fullName} · {matchedOrder.customer.city}
+                  Destination: {matchedOrder.city} · {matchedOrder.itemCount}{" "}
+                  {matchedOrder.itemCount === 1 ? "garment" : "garments"}
                 </p>
               </div>
               <span className="rounded-md bg-[#5A1628] px-3 py-1 text-xs font-semibold text-white">
@@ -194,7 +244,9 @@ export function OrderTrackingModal({
                         )}
                       </span>
                       <span className="text-[11px] font-semibold leading-tight text-[#1E191B]">
-                        {stepName}
+                        {stepName === "In Embroidery/Tailoring"
+                          ? "Embroidery / Tailoring"
+                          : stepName}
                       </span>
                     </li>
                   );
@@ -207,9 +259,9 @@ export function OrderTrackingModal({
                 Garment Breakdown
               </p>
               <ul className="mt-2 divide-y divide-[#5A1628]/10 text-xs">
-                {matchedOrder.items.map((item) => (
+                {matchedOrder.itemsSummary.map((item, idx) => (
                   <li
-                    key={item.cartItemId}
+                    key={`${item.name}-${idx}`}
                     className="flex items-start justify-between gap-3 py-2"
                   >
                     <div>
@@ -218,9 +270,6 @@ export function OrderTrackingModal({
                       </p>
                       <p className="text-[#1E191B]/65">
                         Color: {item.color} · Size: {item.size}
-                        {item.embroidery
-                          ? ` · Embroidery: "${item.embroidery}"`
-                          : ""}
                       </p>
                     </div>
                     <span className="font-mono-num font-semibold text-[#5A1628]">
@@ -231,9 +280,7 @@ export function OrderTrackingModal({
               </ul>
 
               <div className="mt-2 flex items-center justify-between border-t border-[#5A1628]/10 pt-2.5 text-xs font-bold text-[#1E191B]">
-                <span>
-                  Total ({matchedOrder.customer.paymentMethod})
-                </span>
+                <span>Total ({matchedOrder.paymentMethod})</span>
                 <span className="font-mono-num text-sm text-[#5A1628]">
                   {formatPKR(matchedOrder.totalPKR)}
                 </span>

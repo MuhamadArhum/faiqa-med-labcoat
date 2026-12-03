@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
+  Loader2,
   MessageCircle,
   Minus,
   Plus,
@@ -11,11 +12,16 @@ import {
   X,
 } from "lucide-react";
 import { BRAND_INFO } from "../config";
-import type { CartItem, CustomerDetails, Order, PaymentMethod } from "../types";
+import type {
+  CartItem,
+  CustomerDetails,
+  Order,
+  PaymentMethod,
+  PromoCodeRule,
+} from "../types";
 import {
   calculateCartTotals,
   validateCheckoutForm,
-  validatePromoCode,
 } from "../utils/storeLogic";
 import { buildOrderCheckoutWhatsAppUrl, formatPKR } from "../utils/whatsapp";
 import { ProductVisual } from "./ProductVisual";
@@ -25,10 +31,16 @@ interface CartDrawerProps {
   onClose: () => void;
   items: CartItem[];
   promoCode: string | null;
-  onApplyPromoCode: (code: string | null) => void;
+  promoRule: PromoCodeRule | null;
+  onValidateAndApplyPromo: (code: string) => Promise<{
+    valid: boolean;
+    rule: PromoCodeRule | null;
+    error?: string;
+  }>;
+  onClearPromoCode: () => void;
   onUpdateQuantity: (cartItemId: string, delta: number) => void;
   onRemoveItem: (cartItemId: string) => void;
-  onPlaceOrder: (customer: CustomerDetails) => Order;
+  onPlaceOrder: (customer: CustomerDetails) => Promise<Order>;
   onTrackOrder: (orderId: string) => void;
 }
 
@@ -48,7 +60,9 @@ export function CartDrawer({
   onClose,
   items,
   promoCode,
-  onApplyPromoCode,
+  promoRule,
+  onValidateAndApplyPromo,
+  onClearPromoCode,
   onUpdateQuantity,
   onRemoveItem,
   onPlaceOrder,
@@ -57,49 +71,77 @@ export function CartDrawer({
   const [step, setStep] = useState<DrawerStep>("cart");
   const [promoInput, setPromoInput] = useState(promoCode ?? "");
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
+  const [checkingPromo, setCheckingPromo] = useState(false);
   const [customer, setCustomer] = useState<CustomerDetails>(INITIAL_CUSTOMER);
   const [errors, setErrors] = useState<
     Partial<Record<keyof CustomerDetails, string>>
   >({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
 
   if (!open) return null;
 
-  const totals = calculateCartTotals(items, promoCode);
+  const totals = calculateCartTotals(items, promoCode, promoRule);
 
   const handleClose = () => {
     if (step === "confirmed") {
       setStep("cart");
       setConfirmedOrder(null);
     }
+    setSubmitError(null);
     onClose();
   };
 
-  const handlePromoSubmit = (e: FormEvent) => {
+  const handlePromoSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = validatePromoCode(promoInput);
-    if (!res.valid || !res.code) {
-      setPromoFeedback(res.error ?? "Invalid promo code.");
+    if (!promoInput.trim()) {
+      setPromoFeedback("Enter a promo code.");
       return;
     }
-    onApplyPromoCode(res.code);
-    setPromoFeedback(`Applied: ${res.label}`);
+    setCheckingPromo(true);
+    try {
+      const res = await onValidateAndApplyPromo(promoInput);
+      if (!res.valid || !res.rule) {
+        setPromoFeedback(
+          res.error ?? "Invalid or inactive code. Try PHARMD10 or FAIQORA500."
+        );
+        return;
+      }
+      setPromoFeedback(`Applied: ${res.rule.label}`);
+    } catch {
+      setPromoFeedback("Could not verify promo code right now.");
+    } finally {
+      setCheckingPromo(false);
+    }
   };
 
-  const handleCheckoutSubmit = (e: FormEvent) => {
+  const handleCheckoutSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
     const validation = validateCheckoutForm(customer);
     if (Object.keys(validation).length > 0) {
       setErrors(validation);
       return;
     }
     setErrors({});
-    const createdOrder = onPlaceOrder(customer);
-    setConfirmedOrder(createdOrder);
-    setCustomer(INITIAL_CUSTOMER);
-    setPromoInput("");
-    setPromoFeedback(null);
-    setStep("confirmed");
+    setIsSubmitting(true);
+    try {
+      const createdOrder = await onPlaceOrder(customer);
+      setConfirmedOrder(createdOrder);
+      setCustomer(INITIAL_CUSTOMER);
+      setPromoInput("");
+      setPromoFeedback(null);
+      setStep("confirmed");
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? "Could not save your order. Please check your details and try again."
+          : "Order submission failed."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -267,7 +309,7 @@ export function CartDrawer({
 
                   {/* Promo Code Box */}
                   <form
-                    onSubmit={handlePromoSubmit}
+                    onSubmit={(e) => void handlePromoSubmit(e)}
                     className="rounded-xl border border-[#5A1628]/12 bg-[#FAF6F7] p-3.5"
                   >
                     <label
@@ -288,15 +330,16 @@ export function CartDrawer({
                       />
                       <button
                         type="submit"
-                        className="rounded-lg border border-[#5A1628] bg-white px-3.5 py-2 text-xs font-semibold text-[#5A1628] hover:bg-[#F8ECEF]"
+                        disabled={checkingPromo}
+                        className="rounded-lg border border-[#5A1628] bg-white px-3.5 py-2 text-xs font-semibold text-[#5A1628] hover:bg-[#F8ECEF] disabled:opacity-60"
                       >
-                        Apply
+                        {checkingPromo ? "..." : "Apply"}
                       </button>
                       {promoCode && (
                         <button
                           type="button"
                           onClick={() => {
-                            onApplyPromoCode(null);
+                            onClearPromoCode();
                             setPromoInput("");
                             setPromoFeedback(null);
                           }}
@@ -320,7 +363,7 @@ export function CartDrawer({
           {step === "checkout" && (
             <form
               id="checkout-form"
-              onSubmit={handleCheckoutSubmit}
+              onSubmit={(e) => void handleCheckoutSubmit(e)}
               noValidate
               className="space-y-4"
             >
@@ -334,6 +377,7 @@ export function CartDrawer({
                 <input
                   id="checkout-name"
                   type="text"
+                  maxLength={80}
                   value={customer.fullName}
                   onChange={(e) =>
                     setCustomer({ ...customer, fullName: e.target.value })
@@ -357,6 +401,7 @@ export function CartDrawer({
                   <input
                     id="checkout-phone"
                     type="tel"
+                    maxLength={20}
                     value={customer.phone}
                     onChange={(e) =>
                       setCustomer({ ...customer, phone: e.target.value })
@@ -379,6 +424,7 @@ export function CartDrawer({
                   <input
                     id="checkout-city"
                     type="text"
+                    maxLength={60}
                     value={customer.city}
                     onChange={(e) =>
                       setCustomer({ ...customer, city: e.target.value })
@@ -402,6 +448,7 @@ export function CartDrawer({
                 <textarea
                   id="checkout-address"
                   rows={2}
+                  maxLength={300}
                   value={customer.address}
                   onChange={(e) =>
                     setCustomer({ ...customer, address: e.target.value })
@@ -463,6 +510,7 @@ export function CartDrawer({
                 <input
                   id="checkout-notes"
                   type="text"
+                  maxLength={300}
                   value={customer.notes}
                   onChange={(e) =>
                     setCustomer({ ...customer, notes: e.target.value })
@@ -471,6 +519,12 @@ export function CartDrawer({
                   className="w-full rounded-lg border border-[#5A1628]/20 px-3 py-2.5 text-sm text-[#1E191B] focus:border-[#5A1628] focus:outline-none"
                 />
               </div>
+
+              {submitError && (
+                <div className="rounded-lg border border-[#B91C1C]/25 bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
+                  {submitError}
+                </div>
+              )}
             </form>
           )}
 
@@ -488,8 +542,11 @@ export function CartDrawer({
                   Order #{confirmedOrder.id}
                 </h3>
                 <p className="mt-1 text-xs text-[#1E191B]/70">
-                  Status: <strong className="text-[#5A1628]">{confirmedOrder.status}</strong> ·{" "}
-                  {confirmedOrder.customer.paymentMethod}
+                  Status:{" "}
+                  <strong className="text-[#5A1628]">
+                    {confirmedOrder.status}
+                  </strong>{" "}
+                  · {confirmedOrder.customer.paymentMethod}
                 </p>
               </div>
 
@@ -509,7 +566,8 @@ export function CartDrawer({
                   Recipient: {confirmedOrder.customer.fullName}
                 </p>
                 <p className="mt-0.5 text-[#1E191B]/70">
-                  {confirmedOrder.customer.phone} · {confirmedOrder.customer.city}
+                  {confirmedOrder.customer.phone} ·{" "}
+                  {confirmedOrder.customer.city}
                 </p>
                 <p className="mt-0.5 text-[#1E191B]/70">
                   {confirmedOrder.customer.address}
@@ -611,6 +669,7 @@ export function CartDrawer({
                 type="button"
                 onClick={() => {
                   setErrors({});
+                  setSubmitError(null);
                   setStep("checkout");
                 }}
                 className="mt-4 w-full rounded-xl bg-[#5A1628] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#7A1C32]"
@@ -622,9 +681,17 @@ export function CartDrawer({
                 key="checkout-submit-btn"
                 type="submit"
                 form="checkout-form"
-                className="mt-4 w-full rounded-xl bg-[#5A1628] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#7A1C32]"
+                disabled={isSubmitting}
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5A1628] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#7A1C32] disabled:opacity-65"
               >
-                Place Order ({formatPKR(totals.totalPKR)})
+                {isSubmitting && (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                )}
+                <span>
+                  {isSubmitting
+                    ? "Placing Order..."
+                    : `Place Order (${formatPKR(totals.totalPKR)})`}
+                </span>
               </button>
             )}
           </div>
