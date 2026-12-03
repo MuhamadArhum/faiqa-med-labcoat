@@ -7,10 +7,12 @@ import type {
   EmbroideryThreadColor,
   GarmentColor,
   Order,
+  OrderDateRange,
   OrderMetrics,
   OrderStatus,
   Product,
   SortOption,
+  StoreAnalyticsSummary,
   WishlistItem,
 } from "../types";
 
@@ -56,8 +58,17 @@ export function calculateCartTotals(
     value: number;
     label: string;
     active?: boolean;
-  } | null
+  } | null,
+  deliveryConfig?: {
+    freeDeliveryThresholdPKR: number;
+    standardDeliveryFeePKR: number;
+  }
 ): CartTotals {
+  const freeThreshold =
+    deliveryConfig?.freeDeliveryThresholdPKR ?? BRAND_INFO.freeDeliveryThresholdPKR;
+  const standardFee =
+    deliveryConfig?.standardDeliveryFeePKR ?? BRAND_INFO.standardDeliveryFeePKR;
+
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const subtotalPKR = items.reduce(
     (sum, item) => sum + item.pricePKR * item.quantity,
@@ -90,14 +101,14 @@ export function calculateCartTotals(
   const deliveryFeePKR =
     items.length === 0
       ? 0
-      : netSubtotal >= BRAND_INFO.freeDeliveryThresholdPKR
+      : netSubtotal >= freeThreshold
       ? 0
-      : BRAND_INFO.standardDeliveryFeePKR;
+      : standardFee;
 
   const amountToFreeDeliveryPKR =
     items.length === 0
-      ? BRAND_INFO.freeDeliveryThresholdPKR
-      : Math.max(0, BRAND_INFO.freeDeliveryThresholdPKR - netSubtotal);
+      ? freeThreshold
+      : Math.max(0, freeThreshold - netSubtotal);
 
   const totalPKR = netSubtotal + deliveryFeePKR;
 
@@ -321,4 +332,239 @@ export function resolveWishlistProducts(
     }
   }
   return resolved;
+}
+
+export function filterOrdersByDateRange(
+  orders: Order[],
+  range: OrderDateRange,
+  nowMs = Date.now()
+): Order[] {
+  if (range === "all") return orders;
+
+  const nowDate = new Date(nowMs);
+  const startOfTodayMs = new Date(
+    nowDate.getFullYear(),
+    nowDate.getMonth(),
+    nowDate.getDate()
+  ).getTime();
+
+  const cutoffMs =
+    range === "today"
+      ? startOfTodayMs
+      : range === "7d"
+      ? nowMs - 7 * 24 * 60 * 60 * 1000
+      : nowMs - 30 * 24 * 60 * 60 * 1000;
+
+  return orders.filter((order) => {
+    const orderMs = Date.parse(order.createdAt);
+    if (Number.isNaN(orderMs)) return false;
+    return orderMs >= cutoffMs;
+  });
+}
+
+export function filterAdminProducts(
+  products: Product[],
+  options: {
+    searchQuery: string;
+    category: CategoryFilter;
+    stock: "all" | "inStock" | "outOfStock";
+  }
+): Product[] {
+  const q = options.searchQuery.trim().toLowerCase();
+  return products.filter((product) => {
+    if (
+      options.category !== "All Products" &&
+      product.category !== options.category
+    ) {
+      return false;
+    }
+    if (options.stock === "inStock" && !product.inStock) {
+      return false;
+    }
+    if (options.stock === "outOfStock" && product.inStock) {
+      return false;
+    }
+    if (!q) return true;
+    return (
+      product.name.toLowerCase().includes(q) ||
+      product.category.toLowerCase().includes(q) ||
+      product.fabricNote.toLowerCase().includes(q) ||
+      (product.badge ?? "").toLowerCase().includes(q)
+    );
+  });
+}
+
+export function computePromoUsageCounts(orders: Order[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const order of orders) {
+    if (order.status === "Cancelled" || !order.promoCode) continue;
+    const normalized = order.promoCode.trim().toUpperCase();
+    if (!normalized) continue;
+    counts[normalized] = (counts[normalized] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export function computeStoreAnalytics(
+  orders: Order[],
+  products: Product[],
+  wishlistCountsByProductId: Record<string, number> = {}
+): StoreAnalyticsSummary {
+  const productSalesMap = new Map<
+    string,
+    { productId: string; name: string; unitsSold: number; revenuePKR: number }
+  >();
+  const cityMap = new Map<
+    string,
+    { city: string; orderCount: number; revenuePKR: number }
+  >();
+
+  let codCount = 0;
+  let codRevenuePKR = 0;
+  let bankCount = 0;
+  let bankRevenuePKR = 0;
+
+  for (const order of orders) {
+    if (order.status === "Cancelled") continue;
+
+    if (order.customer.paymentMethod === "Bank Transfer") {
+      bankCount += 1;
+      bankRevenuePKR += order.totalPKR;
+    } else {
+      codCount += 1;
+      codRevenuePKR += order.totalPKR;
+    }
+
+    const rawCity = order.customer.city.trim() || "Unspecified";
+    const cityKey = rawCity.toLowerCase();
+    const existingCity = cityMap.get(cityKey);
+    if (existingCity) {
+      existingCity.orderCount += 1;
+      existingCity.revenuePKR += order.totalPKR;
+    } else {
+      cityMap.set(cityKey, {
+        city: rawCity,
+        orderCount: 1,
+        revenuePKR: order.totalPKR,
+      });
+    }
+
+    for (const item of order.items) {
+      const key = item.productId || item.name;
+      const itemRev = item.pricePKR * item.quantity;
+      const existingProd = productSalesMap.get(key);
+      if (existingProd) {
+        existingProd.unitsSold += item.quantity;
+        existingProd.revenuePKR += itemRev;
+      } else {
+        productSalesMap.set(key, {
+          productId: item.productId,
+          name: item.name,
+          unitsSold: item.quantity,
+          revenuePKR: itemRev,
+        });
+      }
+    }
+  }
+
+  const topSelling = Array.from(productSalesMap.values()).sort(
+    (a, b) => b.unitsSold - a.unitsSold || b.revenuePKR - a.revenuePKR
+  );
+
+  const productById = new Map(products.map((p) => [p.id, p]));
+  const mostWishlisted = Object.entries(wishlistCountsByProductId)
+    .filter(([, count]) => count > 0)
+    .map(([productId, savesCount]) => {
+      const prod = productById.get(productId);
+      return {
+        productId,
+        name: prod?.name ?? productId,
+        category: prod?.category ?? "Catalog",
+        savesCount,
+      };
+    })
+    .sort((a, b) => b.savesCount - a.savesCount || a.name.localeCompare(b.name));
+
+  const cityBreakdown = Array.from(cityMap.values()).sort(
+    (a, b) => b.orderCount - a.orderCount || b.revenuePKR - a.revenuePKR
+  );
+
+  return {
+    topSelling,
+    mostWishlisted,
+    cityBreakdown,
+    paymentBreakdown: {
+      codCount,
+      codRevenuePKR,
+      bankCount,
+      bankRevenuePKR,
+    },
+  };
+}
+
+function escapeCsvCell(value: string | number | null | undefined): string {
+  const str = String(value ?? "");
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function buildOrdersCsv(orders: Order[]): string {
+  const headers = [
+    "Order ID",
+    "Date",
+    "Status",
+    "Courier",
+    "Tracking Number",
+    "Customer Name",
+    "Phone",
+    "City",
+    "Address",
+    "Customer Notes",
+    "Items",
+    "Subtotal PKR",
+    "Discount PKR",
+    "Promo Code",
+    "Delivery PKR",
+    "Total PKR",
+    "Payment Method",
+    "Admin Note",
+  ];
+
+  const rows = orders.map((order) => {
+    const itemsSummary = order.items
+      .map((item) => {
+        const emb = item.embroidery.trim()
+          ? `, Emb: ${item.embroidery.trim()}`
+          : "";
+        return `${item.quantity}x ${item.name} (${item.size}, ${item.color}${emb})`;
+      })
+      .join("; ");
+
+    return [
+      order.id,
+      order.createdAt,
+      order.status,
+      order.courierName ?? "",
+      order.trackingNumber ?? "",
+      order.customer.fullName,
+      order.customer.phone,
+      order.customer.city,
+      order.customer.address,
+      order.customer.notes,
+      itemsSummary,
+      order.subtotalPKR,
+      order.discountPKR,
+      order.promoCode ?? "",
+      order.deliveryFeePKR,
+      order.totalPKR,
+      order.customer.paymentMethod,
+      order.adminNote ?? "",
+    ]
+      .map(escapeCsvCell)
+      .join(",");
+  });
+
+  return [headers.map(escapeCsvCell).join(","), ...rows].join("\n");
 }

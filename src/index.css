@@ -44,10 +44,13 @@
     visibility: hidden;
   }
   #printable-invoice,
-  #printable-invoice * {
+  #printable-invoice *,
+  #printable-job-sheet,
+  #printable-job-sheet * {
     visibility: visible;
   }
-  #printable-invoice {
+  #printable-invoice,
+  #printable-job-sheet {
     position: absolute;
     left: 0;
     top: 0;

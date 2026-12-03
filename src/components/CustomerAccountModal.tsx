@@ -58,6 +58,7 @@ interface CustomerAccountModalProps {
   }) => void;
   onBrowseCatalog?: () => void;
   onTrackOrder: (orderId: string) => void;
+  whatsappNumber?: string;
 }
 
 export function CustomerAccountModal({
@@ -74,6 +75,7 @@ export function CustomerAccountModal({
   onAddFromWishlist,
   onBrowseCatalog,
   onTrackOrder,
+  whatsappNumber,
 }: CustomerAccountModalProps) {
   const { signOutUser, resendVerificationEmail, refreshAuthUser } =
     useFirebaseAuth();
@@ -353,6 +355,7 @@ export function CustomerAccountModal({
                       size: chosenSize,
                       embroidery: "",
                       pricePKR: product.pricePKR,
+                      whatsappNumber,
                     });
 
                     return (
@@ -557,6 +560,15 @@ export function CustomerAccountModal({
                         ))}
                       </ul>
 
+                      {(order.courierName || order.trackingNumber) && (
+                        <p className="font-mono-num mt-2 inline-block rounded-md border border-[#5A1628]/15 bg-[#FAF6F7] px-2.5 py-1 text-[11px] font-medium text-[#5A1628]">
+                          Dispatch: {order.courierName || "Assigned"}{" "}
+                          {order.trackingNumber
+                            ? `· Tracking #${order.trackingNumber}`
+                            : ""}
+                        </p>
+                      )}
+
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#5A1628]/10 pt-2.5 text-xs">
                         <span className="font-mono-num font-bold text-[#1E191B]">
                           Total: {formatPKR(order.totalPKR)} ·{" "}
@@ -691,7 +703,11 @@ export function CustomerAccountModal({
         </div>
       </div>
 
-      <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />
+      <InvoiceModal
+        order={invoiceOrder}
+        whatsappNumber={whatsappNumber}
+        onClose={() => setInvoiceOrder(null)}
+      />
     </>
   );
 }

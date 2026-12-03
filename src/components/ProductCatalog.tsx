@@ -34,6 +34,7 @@ interface ProductCatalogProps {
     embroidery: string;
   }) => void;
   onOpenAdmin?: () => void;
+  whatsappNumber?: string;
 }
 
 const FILTER_TABS: { label: string; value: CategoryFilter }[] = [
@@ -59,6 +60,7 @@ export function ProductCatalog({
   onToggleWishlist,
   onAddToCart,
   onOpenAdmin,
+  whatsappNumber,
 }: ProductCatalogProps) {
   const filteredByCatalog = filterAndSortProducts(products, {
     category: activeCategory,
@@ -272,6 +274,7 @@ export function ProductCatalog({
               product={product}
               isWishlisted={Boolean(wishlistedIds?.has(product.id))}
               wishlistBusy={wishlistPendingId === product.id}
+              whatsappNumber={whatsappNumber}
               onToggleWishlist={onToggleWishlist}
               onAddToCart={onAddToCart}
             />

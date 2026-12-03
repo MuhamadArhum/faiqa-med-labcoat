@@ -42,7 +42,7 @@
         "image": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 500
+          "maxLength": 150000
         },
         "popularity": {
           "type": "number"
@@ -227,6 +227,14 @@
           "type": "string",
           "maxLength": 300
         },
+        "courierName": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "trackingNumber": {
+          "type": "string",
+          "maxLength": 60
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -290,6 +298,14 @@
         },
         "itemsSummary": {
           "type": "array"
+        },
+        "courierName": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "trackingNumber": {
+          "type": "string",
+          "maxLength": 60
         },
         "createdAt": {
           "type": "string",
@@ -389,6 +405,46 @@
         }
       },
       "required": ["uid", "email", "label", "addedBy", "createdAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Public storefront configuration (WhatsApp number, delivery fees, bank details, announcement banner) editable strictly by verified admins.",
+      "type": "object",
+      "properties": {
+        "whatsappNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "freeDeliveryThresholdPKR": {
+          "type": "number"
+        },
+        "standardDeliveryFeePKR": {
+          "type": "number"
+        },
+        "bankTransferDetails": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 240
+        },
+        "announcementText": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "whatsappNumber",
+        "freeDeliveryThresholdPKR",
+        "standardDeliveryFeePKR",
+        "bankTransferDetails",
+        "announcementText",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -419,6 +475,10 @@
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminMember" },
       "description": "Authorized admin UIDs allowlist; only verified admins can read or manage admin members."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Single public storefront settings document (/settings/storefront) readable via exact get, writable strictly by verified admins."
     }
   }
 }

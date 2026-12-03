@@ -19,6 +19,7 @@ import type {
   Order,
   PaymentMethod,
   PromoCodeRule,
+  StoreSettings,
   UserProfile,
 } from "../types";
 import {
@@ -34,6 +35,7 @@ interface CartDrawerProps {
   items: CartItem[];
   promoCode: string | null;
   promoRule: PromoCodeRule | null;
+  storeSettings?: StoreSettings;
   userEmail?: string | null;
   userDisplayName?: string | null;
   savedProfile?: UserProfile | null;
@@ -67,6 +69,7 @@ export function CartDrawer({
   items,
   promoCode,
   promoRule,
+  storeSettings,
   userEmail,
   userDisplayName,
   savedProfile,
@@ -92,7 +95,16 @@ export function CartDrawer({
 
   if (!open) return null;
 
-  const totals = calculateCartTotals(items, promoCode, promoRule);
+  const freeThreshold =
+    storeSettings?.freeDeliveryThresholdPKR ??
+    BRAND_INFO.freeDeliveryThresholdPKR;
+  const standardFee =
+    storeSettings?.standardDeliveryFeePKR ??
+    BRAND_INFO.standardDeliveryFeePKR;
+  const totals = calculateCartTotals(items, promoCode, promoRule, {
+    freeDeliveryThresholdPKR: freeThreshold,
+    standardDeliveryFeePKR: standardFee,
+  });
 
   const handleClose = () => {
     if (step === "confirmed") {
@@ -256,7 +268,7 @@ export function CartDrawer({
                           {formatPKR(totals.amountToFreeDeliveryPKR)}
                         </strong>{" "}
                         more for complimentary delivery (Free over{" "}
-                        {formatPKR(BRAND_INFO.freeDeliveryThresholdPKR)}).
+                        {formatPKR(freeThreshold)}).
                       </span>
                     )}
                   </div>
@@ -545,8 +557,8 @@ export function CartDrawer({
                 </div>
                 {customer.paymentMethod === "Bank Transfer" && (
                   <p className="mt-2 rounded-lg bg-[#F8ECEF] px-3 py-2 text-xs text-[#5A1628]">
-                    Our team will share Meezan Bank / JazzCash IBAN details when
-                    you send your order summary on WhatsApp.
+                    {storeSettings?.bankTransferDetails ||
+                      "Our team will share Meezan Bank / JazzCash IBAN details when you send your order summary on WhatsApp."}
                   </p>
                 )}
               </div>
@@ -606,7 +618,10 @@ export function CartDrawer({
 
               {/* Prominent WhatsApp Confirmation Action */}
               <a
-                href={buildOrderCheckoutWhatsAppUrl(confirmedOrder)}
+                href={buildOrderCheckoutWhatsAppUrl(
+                  confirmedOrder,
+                  storeSettings?.whatsappNumber
+                )}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#5A1628] px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#7A1C32]"

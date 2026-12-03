@@ -1,10 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildOrdersCsv,
   calculateCartTotals,
   computeOrderMetrics,
+  computePromoUsageCounts,
+  computeStoreAnalytics,
+  filterAdminProducts,
   filterAndSortProducts,
   filterOrders,
+  filterOrdersByDateRange,
   formatEmbroiderySpec,
   generateNextOrderId,
   getDefaultThreadForCoatColor,
@@ -16,6 +21,7 @@ import {
 } from "./storeLogic";
 import {
   buildAdminStatusWhatsAppUrl,
+  buildGeneralWhatsAppUrl,
   buildOrderCheckoutWhatsAppUrl,
   buildProductWhatsAppUrl,
   normalizeWhatsAppPhone,
@@ -46,15 +52,24 @@ test("buildProductWhatsAppUrl includes BUSINESS_WHATSAPP and customization field
   assert.match(decoded, /Color: Burgundy/);
   assert.match(decoded, /Dr\. Ayesha \/ Pharm-D/);
   assert.match(decoded, /Rs\. 5,400/);
+
+  const customWaUrl = buildGeneralWhatsAppUrl("0321-9988776");
+  assert.ok(customWaUrl.startsWith("https://wa.me/923219988776?text="));
 });
 
-test("buildAdminStatusWhatsAppUrl addresses customer phone and includes order status", () => {
-  const url = buildAdminStatusWhatsAppUrl(SEED_ORDERS[0]);
+test("buildAdminStatusWhatsAppUrl addresses customer phone and includes courier tracking when provided", () => {
+  const url = buildAdminStatusWhatsAppUrl({
+    ...SEED_ORDERS[0],
+    courierName: "TCS",
+    trackingNumber: "TCS-9988112",
+  });
   assert.ok(url.startsWith("https://wa.me/923004128891?text="));
   const decoded = decodeURIComponent(url.split("?text=")[1]);
   assert.match(decoded, /Ayesha Siddiqui/);
   assert.match(decoded, /#FM-1001/);
   assert.match(decoded, /In Embroidery\/Tailoring/);
+  assert.match(decoded, /Courier: TCS/);
+  assert.match(decoded, /Tracking ID: TCS-9988112/);
 });
 
 test("buildOrderCheckoutWhatsAppUrl includes full order breakdown", () => {
@@ -67,12 +82,19 @@ test("buildOrderCheckoutWhatsAppUrl includes full order breakdown", () => {
   assert.match(decoded, /Rs\. 8,280/);
 });
 
-test("calculateCartTotals applies delivery threshold and promo codes accurately", () => {
+test("calculateCartTotals applies default and custom dynamic delivery thresholds accurately", () => {
   const oneItem = [SEED_ORDERS[0].items[0]]; // 5950 PKR
   const standardTotals = calculateCartTotals(oneItem, null);
   assert.equal(standardTotals.subtotalPKR, 5950);
   assert.equal(standardTotals.deliveryFeePKR, 250);
   assert.equal(standardTotals.totalPKR, 6200);
+
+  const customThresholdTotals = calculateCartTotals(oneItem, null, null, {
+    freeDeliveryThresholdPKR: 5000,
+    standardDeliveryFeePKR: 350,
+  });
+  assert.equal(customThresholdTotals.deliveryFeePKR, 0);
+  assert.equal(customThresholdTotals.totalPKR, 5950);
 
   const promoTotals = calculateCartTotals(oneItem, "pharmd10");
   assert.equal(promoTotals.discountPKR, 595);
@@ -213,4 +235,99 @@ test("wishlist helpers match product IDs and join live catalog entries", () => {
   assert.equal(resolved.length, 1);
   assert.equal(resolved[0].product.id, SEED_PRODUCTS[0].id);
   assert.equal(resolved[0].item.preferredColor, "Burgundy");
+});
+
+test("filterOrdersByDateRange filters today, 7d, 30d, and all accurately", () => {
+  const now = new Date("2026-12-03T15:00:00.000Z").getTime();
+  const orders = [
+    { ...SEED_ORDERS[0], id: "FM-2001", createdAt: "2026-12-03T10:00:00.000Z" },
+    { ...SEED_ORDERS[0], id: "FM-2002", createdAt: "2026-11-30T10:00:00.000Z" },
+    { ...SEED_ORDERS[0], id: "FM-2003", createdAt: "2026-11-15T10:00:00.000Z" },
+    { ...SEED_ORDERS[0], id: "FM-2004", createdAt: "2026-09-01T10:00:00.000Z" },
+  ];
+
+  assert.equal(filterOrdersByDateRange(orders, "all", now).length, 4);
+  assert.deepEqual(
+    filterOrdersByDateRange(orders, "today", now).map((o) => o.id),
+    ["FM-2001"]
+  );
+  assert.deepEqual(
+    filterOrdersByDateRange(orders, "7d", now).map((o) => o.id),
+    ["FM-2001", "FM-2002"]
+  );
+  assert.deepEqual(
+    filterOrdersByDateRange(orders, "30d", now).map((o) => o.id),
+    ["FM-2001", "FM-2002", "FM-2003"]
+  );
+});
+
+test("filterAdminProducts filters by search query, category, and stock availability", () => {
+  const modified = SEED_PRODUCTS.map((p, i) =>
+    i === 0 ? { ...p, inStock: false } : p
+  );
+  const outOnly = filterAdminProducts(modified, {
+    searchQuery: "",
+    category: "All Products",
+    stock: "outOfStock",
+  });
+  assert.equal(outOnly.length, 1);
+  assert.equal(outOnly[0].id, modified[0].id);
+
+  const pharmSearch = filterAdminProducts(modified, {
+    searchQuery: "pharm",
+    category: "Pharm-D Edition",
+    stock: "inStock",
+  });
+  assert.ok(pharmSearch.length >= 1);
+  assert.ok(pharmSearch.every((p) => p.category === "Pharm-D Edition" && p.inStock));
+});
+
+test("computeStoreAnalytics & computePromoUsageCounts exclude cancelled orders and rank demand", () => {
+  const sampleOrders = [
+    ...SEED_ORDERS,
+    {
+      ...SEED_ORDERS[0],
+      id: "FM-9999",
+      promoCode: "PHARMD10",
+      status: "Cancelled" as const,
+      totalPKR: 99999,
+    },
+  ];
+
+  const promoCounts = computePromoUsageCounts(sampleOrders);
+  assert.equal(promoCounts.PHARMD10, 1); // SEED_ORDERS[1] has PHARMD10; cancelled FM-9999 excluded
+
+  const analytics = computeStoreAnalytics(sampleOrders, SEED_PRODUCTS, {
+    [SEED_PRODUCTS[0].id]: 4,
+    [SEED_PRODUCTS[2].id]: 9,
+  });
+
+  assert.equal(analytics.mostWishlisted[0].productId, SEED_PRODUCTS[2].id);
+  assert.equal(analytics.mostWishlisted[0].savesCount, 9);
+  assert.ok(analytics.topSelling.length >= 3);
+  assert.ok(analytics.cityBreakdown.some((c) => c.city === "Lahore"));
+  assert.equal(analytics.paymentBreakdown.bankCount, 1);
+  assert.equal(analytics.paymentBreakdown.codCount, 3);
+});
+
+test("buildOrdersCsv escapes commas, quotes, and includes courier tracking columns", () => {
+  const csv = buildOrdersCsv([
+    {
+      ...SEED_ORDERS[0],
+      courierName: "Leopards",
+      trackingNumber: "LEO-12345",
+      customer: {
+        ...SEED_ORDERS[0].customer,
+        address: 'House 12, "Main" Block, Lahore',
+        notes: "Ring bell, call first",
+      },
+    },
+  ]);
+
+  const lines = csv.split("\n");
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^Order ID,Date,Status,Courier,Tracking Number/);
+  assert.match(lines[1], /Leopards,LEO-12345/);
+  assert.match(lines[1], /"House 12, ""Main"" Block, Lahore"/);
+  assert.match(lines[1], /"Ring bell, call first"/);
 });

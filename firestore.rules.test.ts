@@ -100,7 +100,7 @@ const DIRTY_DOZEN_CASES = [
     collection: "orders",
     operation: "update",
     expected: "PERMISSION_DENIED",
-    rulePattern: "incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])",
+    rulePattern: "incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'courierName', 'trackingNumber', 'updatedAt'])",
   },
 ];
 
@@ -119,7 +119,22 @@ test("firestore.rules enforces all Dirty Dozen security gates", () => {
   assert.ok(
     rulesText.includes("match /wishlist/{productId}") &&
       rulesText.includes("isValidWishlistItem(incoming(), userId, productId)") &&
-      rulesText.includes("exists(/databases/$(database)/documents/products/$(productId))"),
+      rulesText.includes("exists(/databases/$(database)/documents/products/$(productId))") &&
+      rulesText.includes("match /{path=**}/wishlist/{productId}"),
     "Missing hardened security checks for /users/{userId}/wishlist/{productId}"
+  );
+
+  assert.ok(
+    rulesText.includes("match /settings/{settingId}") &&
+      rulesText.includes("isValidStoreSettings(incoming(), settingId)") &&
+      rulesText.includes("allow get: if settingId == 'storefront'") &&
+      rulesText.includes("allow list: if false"),
+    "Missing hardened security checks for /settings/{settingId}"
+  );
+
+  assert.ok(
+    rulesText.includes("data.image.size() <= 150000") &&
+      rulesText.includes("item.image.size() <= 150000"),
+    "Missing 150KB compressed image size validation on product & order item images"
   );
 });

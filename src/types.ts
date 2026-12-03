@@ -42,6 +42,25 @@ export const GARMENT_COLORS: GarmentColor[] = [
   "Navy",
 ];
 
+export type CourierName =
+  | "TCS"
+  | "Leopards"
+  | "Trax"
+  | "PostEx"
+  | "M&P"
+  | "Other";
+
+export const COURIER_LIST: CourierName[] = [
+  "TCS",
+  "Leopards",
+  "Trax",
+  "PostEx",
+  "M&P",
+  "Other",
+];
+
+export type OrderDateRange = "all" | "today" | "7d" | "30d";
+
 export interface Product {
   id: string;
   name: string;
@@ -92,6 +111,8 @@ export interface Order {
   totalPKR: number;
   status: OrderStatus;
   adminNote?: string;
+  courierName?: string;
+  trackingNumber?: string;
 }
 
 export interface UserProfile {
@@ -129,6 +150,8 @@ export interface OrderTrackingInfo {
   totalPKR: number;
   itemCount: number;
   itemsSummary: TrackingItemSummary[];
+  courierName?: string;
+  trackingNumber?: string;
   createdAt: string;
 }
 
@@ -148,6 +171,15 @@ export interface AdminMember {
   createdAt: string;
 }
 
+export interface StoreSettings {
+  whatsappNumber: string;
+  freeDeliveryThresholdPKR: number;
+  standardDeliveryFeePKR: number;
+  bankTransferDetails: string;
+  announcementText: string;
+  updatedAt?: string;
+}
+
 export interface OrderMetrics {
   totalOrders: number;
   pendingCount: number;
@@ -156,4 +188,30 @@ export interface OrderMetrics {
   deliveredCount: number;
   cancelledCount: number;
   totalRevenuePKR: number;
+}
+
+export interface StoreAnalyticsSummary {
+  topSelling: Array<{
+    productId: string;
+    name: string;
+    unitsSold: number;
+    revenuePKR: number;
+  }>;
+  mostWishlisted: Array<{
+    productId: string;
+    name: string;
+    category: string;
+    savesCount: number;
+  }>;
+  cityBreakdown: Array<{
+    city: string;
+    orderCount: number;
+    revenuePKR: number;
+  }>;
+  paymentBreakdown: {
+    codCount: number;
+    codRevenuePKR: number;
+    bankCount: number;
+    bankRevenuePKR: number;
+  };
 }

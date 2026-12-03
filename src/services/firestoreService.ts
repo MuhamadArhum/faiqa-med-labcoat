@@ -1,6 +1,8 @@
 import {
   collection,
+  collectionGroup,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -15,7 +17,7 @@ import {
   writeBatch,
   type Unsubscribe,
 } from "firebase/firestore";
-import { PROMO_CODES } from "../config";
+import { BRAND_INFO, BUSINESS_WHATSAPP, PROMO_CODES } from "../config";
 import { SEED_ORDERS, SEED_PRODUCTS } from "../data/seedData";
 import { db, handleFirestoreError, OperationType } from "../firebase";
 import type {
@@ -29,10 +31,20 @@ import type {
   OrderTrackingInfo,
   Product,
   PromoCodeRule,
+  StoreSettings,
   UserProfile,
   WishlistItem,
 } from "../types";
 import { calculateCartTotals } from "../utils/storeLogic";
+
+export const DEFAULT_STORE_SETTINGS: StoreSettings = {
+  whatsappNumber: BUSINESS_WHATSAPP,
+  freeDeliveryThresholdPKR: BRAND_INFO.freeDeliveryThresholdPKR,
+  standardDeliveryFeePKR: BRAND_INFO.standardDeliveryFeePKR,
+  bankTransferDetails:
+    "Meezan Bank / JazzCash IBAN details are shared on WhatsApp upon order confirmation.",
+  announcementText: "",
+};
 
 function timestampToIso(val: unknown): string {
   if (val instanceof Timestamp) {
@@ -120,6 +132,12 @@ export function subscribeOrders(
           ...(typeof d.adminNote === "string" && d.adminNote
             ? { adminNote: d.adminNote }
             : {}),
+          ...(typeof d.courierName === "string" && d.courierName
+            ? { courierName: d.courierName }
+            : {}),
+          ...(typeof d.trackingNumber === "string" && d.trackingNumber
+            ? { trackingNumber: d.trackingNumber }
+            : {}),
         };
       });
       onData(list);
@@ -164,6 +182,12 @@ export function subscribeCustomerOrders(
           status: (d.status ?? "Pending") as OrderStatus,
           ...(typeof d.adminNote === "string" && d.adminNote
             ? { adminNote: d.adminNote }
+            : {}),
+          ...(typeof d.courierName === "string" && d.courierName
+            ? { courierName: d.courierName }
+            : {}),
+          ...(typeof d.trackingNumber === "string" && d.trackingNumber
+            ? { trackingNumber: d.trackingNumber }
             : {}),
         };
       });
@@ -419,15 +443,20 @@ export async function placeOrderInFirestore({
   promoCode,
   promoRule,
   customerUid = null,
+  deliveryConfig,
 }: {
   items: CartItem[];
   customer: CustomerDetails;
   promoCode: string | null;
   promoRule: PromoCodeRule | null;
   customerUid?: string | null;
+  deliveryConfig?: {
+    freeDeliveryThresholdPKR: number;
+    standardDeliveryFeePKR: number;
+  };
 }): Promise<Order> {
   const orderId = generateFirestoreOrderId();
-  const totals = calculateCartTotals(items, promoCode, promoRule);
+  const totals = calculateCartTotals(items, promoCode, promoRule, deliveryConfig);
 
   const cleanCustomer: CustomerDetails = {
     fullName: customer.fullName.trim().slice(0, 80),
@@ -448,7 +477,7 @@ export async function placeOrderInFirestore({
     size: item.size,
     embroidery: item.embroidery.trim().slice(0, 40),
     quantity: Math.max(1, Math.min(50, Math.round(item.quantity))),
-    image: item.image.slice(0, 500),
+    image: item.image.slice(0, 150000),
   }));
 
   const nowIso = new Date().toISOString();
@@ -536,6 +565,12 @@ export async function lookupOrderTracking(
       itemsSummary: (Array.isArray(d.itemsSummary)
         ? d.itemsSummary
         : []) as OrderTrackingInfo["itemsSummary"],
+      ...(typeof d.courierName === "string" && d.courierName
+        ? { courierName: d.courierName }
+        : {}),
+      ...(typeof d.trackingNumber === "string" && d.trackingNumber
+        ? { trackingNumber: d.trackingNumber }
+        : {}),
       createdAt: timestampToIso(d.createdAt),
     };
   } catch (error) {
@@ -545,21 +580,45 @@ export async function lookupOrderTracking(
 
 export async function updateOrderInFirestore(
   orderId: string,
-  updates: { status: OrderStatus; adminNote?: string }
+  updates: {
+    status: OrderStatus;
+    adminNote?: string;
+    courierName?: string;
+    trackingNumber?: string;
+  }
 ): Promise<void> {
   const batch = writeBatch(db);
   const cleanNote = updates.adminNote?.trim().slice(0, 300);
+  const cleanCourier = updates.courierName?.trim().slice(0, 40);
+  const cleanTracking = updates.trackingNumber?.trim().slice(0, 60);
 
-  batch.update(doc(db, "orders", orderId), {
-    status: updates.status,
-    ...(cleanNote ? { adminNote: cleanNote } : {}),
-    updatedAt: serverTimestamp(),
-  });
-
-  batch.update(doc(db, "orderTracking", orderId), {
+  const orderPatch: Record<string, unknown> = {
     status: updates.status,
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (updates.adminNote !== undefined) {
+    orderPatch.adminNote = cleanNote ? cleanNote : deleteField();
+  }
+  if (updates.courierName !== undefined) {
+    orderPatch.courierName = cleanCourier ? cleanCourier : deleteField();
+  }
+  if (updates.trackingNumber !== undefined) {
+    orderPatch.trackingNumber = cleanTracking ? cleanTracking : deleteField();
+  }
+
+  const trackingPatch: Record<string, unknown> = {
+    status: updates.status,
+    updatedAt: serverTimestamp(),
+  };
+  if (updates.courierName !== undefined) {
+    trackingPatch.courierName = cleanCourier ? cleanCourier : deleteField();
+  }
+  if (updates.trackingNumber !== undefined) {
+    trackingPatch.trackingNumber = cleanTracking ? cleanTracking : deleteField();
+  }
+
+  batch.update(doc(db, "orders", orderId), orderPatch);
+  batch.update(doc(db, "orderTracking", orderId), trackingPatch);
 
   try {
     await batch.commit();
@@ -594,9 +653,9 @@ export async function upsertProductInFirestore(
     pricePKR: Math.max(100, Math.min(500000, Math.round(product.pricePKR))),
     description: product.description.trim().slice(0, 600),
     fabricNote: product.fabricNote.trim().slice(0, 140),
-    colors: product.colors.slice(0, 6),
-    sizes: product.sizes.slice(0, 8),
-    image: product.image.trim().slice(0, 500),
+    colors: product.colors.length > 0 ? product.colors.slice(0, 6) : ["White"],
+    sizes: product.sizes.length > 0 ? product.sizes.slice(0, 8) : ["M"],
+    image: product.image.trim().slice(0, 150000),
     popularity: Math.max(0, Math.min(1000, Math.round(product.popularity))),
     inStock: Boolean(product.inStock),
     ...(cleanBadge ? { badge: cleanBadge } : {}),
@@ -734,6 +793,104 @@ export async function removeAdminMemberInFirestore(uid: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export function subscribeStoreSettings(
+  onData: (settings: StoreSettings) => void
+): Unsubscribe {
+  const path = "settings/storefront";
+  return onSnapshot(
+    doc(db, "settings", "storefront"),
+    (docSnap) => {
+      if (!docSnap.exists()) {
+        onData(DEFAULT_STORE_SETTINGS);
+        return;
+      }
+      const d = docSnap.data();
+      onData({
+        whatsappNumber:
+          typeof d.whatsappNumber === "string" && /^[0-9]{10,15}$/.test(d.whatsappNumber)
+            ? d.whatsappNumber
+            : DEFAULT_STORE_SETTINGS.whatsappNumber,
+        freeDeliveryThresholdPKR: Number(
+          d.freeDeliveryThresholdPKR ??
+            DEFAULT_STORE_SETTINGS.freeDeliveryThresholdPKR
+        ),
+        standardDeliveryFeePKR: Number(
+          d.standardDeliveryFeePKR ??
+            DEFAULT_STORE_SETTINGS.standardDeliveryFeePKR
+        ),
+        bankTransferDetails:
+          typeof d.bankTransferDetails === "string" && d.bankTransferDetails
+            ? d.bankTransferDetails
+            : DEFAULT_STORE_SETTINGS.bankTransferDetails,
+        announcementText:
+          typeof d.announcementText === "string" ? d.announcementText : "",
+        updatedAt: timestampToIso(d.updatedAt),
+      });
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export async function saveStoreSettingsInFirestore(
+  settings: Omit<StoreSettings, "updatedAt">
+): Promise<void> {
+  const path = "settings/storefront";
+  const digits = settings.whatsappNumber.replace(/\D/g, "");
+  const cleanWhatsapp =
+    digits.startsWith("03") && digits.length === 11
+      ? `92${digits.slice(1)}`
+      : digits.startsWith("3") && digits.length === 10
+      ? `92${digits}`
+      : digits;
+
+  if (!/^[0-9]{10,15}$/.test(cleanWhatsapp)) {
+    throw new Error("WhatsApp number must contain 10–15 digits (e.g. 923456772217).");
+  }
+
+  const payload = {
+    whatsappNumber: cleanWhatsapp,
+    freeDeliveryThresholdPKR: Math.max(
+      0,
+      Math.min(100000, Math.round(settings.freeDeliveryThresholdPKR))
+    ),
+    standardDeliveryFeePKR: Math.max(
+      0,
+      Math.min(10000, Math.round(settings.standardDeliveryFeePKR))
+    ),
+    bankTransferDetails:
+      settings.bankTransferDetails.trim().slice(0, 240) ||
+      DEFAULT_STORE_SETTINGS.bankTransferDetails,
+    announcementText: settings.announcementText.trim().slice(0, 140),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, "settings", "storefront"), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchWishlistDemandSummary(): Promise<
+  Record<string, number>
+> {
+  const counts: Record<string, number> = {};
+  try {
+    const snap = await getDocs(collectionGroup(db, "wishlist"));
+    for (const docSnap of snap.docs) {
+      const d = docSnap.data();
+      const pid = String(d.productId ?? docSnap.id);
+      if (!pid) continue;
+      counts[pid] = (counts[pid] ?? 0) + 1;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, "wishlist");
+  }
+  return counts;
 }
 
 /**

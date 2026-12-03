@@ -1,8 +1,16 @@
 import { ArrowRight, Heart, MessageCircle } from "lucide-react";
 import { BRAND_INFO, HERO_IMAGE_PATH } from "../config";
-import { buildGeneralWhatsAppUrl } from "../utils/whatsapp";
+import { buildGeneralWhatsAppUrl, formatPKR } from "../utils/whatsapp";
 
-export function Hero() {
+interface HeroProps {
+  whatsappNumber?: string;
+  freeDeliveryThresholdPKR?: number;
+}
+
+export function Hero({
+  whatsappNumber,
+  freeDeliveryThresholdPKR = BRAND_INFO.freeDeliveryThresholdPKR,
+}: HeroProps) {
   const scrollToCatalog = () => {
     const el = document.getElementById("catalog");
     if (el) {
@@ -71,7 +79,7 @@ export function Hero() {
             </button>
 
             <a
-              href={buildGeneralWhatsAppUrl()}
+              href={buildGeneralWhatsAppUrl(whatsappNumber)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-lg border border-[#5A1628]/25 bg-[#F8ECEF] px-6 py-3.5 text-sm font-semibold text-[#5A1628] whitespace-nowrap transition-colors duration-200 hover:bg-[#F3DCE2]"
@@ -103,7 +111,7 @@ export function Hero() {
             <span aria-hidden="true">·</span>
             <span>Nationwide Cash on Delivery</span>
             <span aria-hidden="true">·</span>
-            <span>Free Delivery Over Rs. 8,000</span>
+            <span>Free Delivery Over {formatPKR(freeDeliveryThresholdPKR)}</span>
           </div>
         </div>
 

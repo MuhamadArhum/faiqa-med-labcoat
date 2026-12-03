@@ -1,10 +1,14 @@
 import { MessageCircle } from "lucide-react";
 import { buildSupportWhatsAppUrl } from "../utils/whatsapp";
 
-export function FloatingWhatsApp() {
+interface FloatingWhatsAppProps {
+  whatsappNumber?: string;
+}
+
+export function FloatingWhatsApp({ whatsappNumber }: FloatingWhatsAppProps) {
   return (
     <a
-      href={buildSupportWhatsAppUrl()}
+      href={buildSupportWhatsAppUrl(whatsappNumber)}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat with FAIQORA MED on WhatsApp"

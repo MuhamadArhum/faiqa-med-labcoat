@@ -6,10 +6,15 @@ import { BrandLogo } from "./BrandLogo";
 
 interface InvoiceModalProps {
   order: Order | null;
+  whatsappNumber?: string;
   onClose: () => void;
 }
 
-export function InvoiceModal({ order, onClose }: InvoiceModalProps) {
+export function InvoiceModal({
+  order,
+  whatsappNumber = BUSINESS_WHATSAPP,
+  onClose,
+}: InvoiceModalProps) {
   if (!order) return null;
 
   const formattedDate = new Date(order.createdAt).toLocaleString("en-PK", {
@@ -60,7 +65,7 @@ export function InvoiceModal({ order, onClose }: InvoiceModalProps) {
                 subtitleText={`${BRAND_INFO.subLabel} · ${BRAND_INFO.tagline}`}
               />
               <p className="mt-2 text-xs text-[#1E191B]/65">
-                WhatsApp Atelier: +{BUSINESS_WHATSAPP}
+                WhatsApp Atelier: +{whatsappNumber}
               </p>
             </div>
 
@@ -97,6 +102,12 @@ export function InvoiceModal({ order, onClose }: InvoiceModalProps) {
               {order.customer.notes && (
                 <p className="mt-1 text-[#1E191B]/75">
                   Notes: {order.customer.notes}
+                </p>
+              )}
+              {(order.courierName || order.trackingNumber) && (
+                <p className="font-mono-num mt-1 font-medium text-[#5A1628]">
+                  Courier: {order.courierName || "Assigned"}{" "}
+                  {order.trackingNumber ? `· #${order.trackingNumber}` : ""}
                 </p>
               )}
             </div>

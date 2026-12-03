@@ -19,16 +19,21 @@ export function formatPKR(amount: number): string {
   return `Rs. ${Math.round(amount).toLocaleString("en-PK")}`;
 }
 
-export function buildGeneralWhatsAppUrl(): string {
-  const message =
-    "Assalam-o-Alaikum FAIQORA MED! I would like to inquire about your Designer Labcoats.";
-  return `https://wa.me/${BUSINESS_WHATSAPP}?text=${encodeURIComponent(message)}`;
+export function resolveStoreWhatsApp(whatsappNumber?: string | null): string {
+  const cleaned = whatsappNumber ? normalizeWhatsAppPhone(whatsappNumber) : "";
+  return cleaned.length >= 10 ? cleaned : BUSINESS_WHATSAPP;
 }
 
-export function buildSupportWhatsAppUrl(): string {
+export function buildGeneralWhatsAppUrl(whatsappNumber?: string | null): string {
+  const message =
+    "Assalam-o-Alaikum FAIQORA MED! I would like to inquire about your Designer Labcoats.";
+  return `https://wa.me/${resolveStoreWhatsApp(whatsappNumber)}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildSupportWhatsAppUrl(whatsappNumber?: string | null): string {
   const message =
     "Assalam-o-Alaikum FAIQORA MED! I need help with an order.";
-  return `https://wa.me/${BUSINESS_WHATSAPP}?text=${encodeURIComponent(message)}`;
+  return `https://wa.me/${resolveStoreWhatsApp(whatsappNumber)}?text=${encodeURIComponent(message)}`;
 }
 
 export function buildProductWhatsAppUrl(params: {
@@ -37,6 +42,7 @@ export function buildProductWhatsAppUrl(params: {
   color: GarmentColor;
   embroidery?: string;
   pricePKR: number;
+  whatsappNumber?: string | null;
 }): string {
   const embroideryText = params.embroidery?.trim()
     ? params.embroidery.trim()
@@ -51,12 +57,15 @@ export function buildProductWhatsAppUrl(params: {
     `• Price: ${formatPKR(params.pricePKR)}`,
   ];
 
-  return `https://wa.me/${BUSINESS_WHATSAPP}?text=${encodeURIComponent(
+  return `https://wa.me/${resolveStoreWhatsApp(params.whatsappNumber)}?text=${encodeURIComponent(
     lines.join("\n")
   )}`;
 }
 
-export function buildOrderCheckoutWhatsAppUrl(order: Order): string {
+export function buildOrderCheckoutWhatsAppUrl(
+  order: Order,
+  whatsappNumber?: string | null
+): string {
   const itemLines = order.items.map((item, idx) => {
     const emb = item.embroidery.trim()
       ? ` | Embroidery: "${item.embroidery.trim()}"`
@@ -89,13 +98,22 @@ export function buildOrderCheckoutWhatsAppUrl(order: Order): string {
     `Total Payable: ${formatPKR(order.totalPKR)}`,
   ].filter((line): line is string => line !== null);
 
-  return `https://wa.me/${BUSINESS_WHATSAPP}?text=${encodeURIComponent(
+  return `https://wa.me/${resolveStoreWhatsApp(whatsappNumber)}?text=${encodeURIComponent(
     lines.join("\n")
   )}`;
 }
 
 export function buildAdminStatusWhatsAppUrl(order: Order): string {
   const customerPhone = normalizeWhatsAppPhone(order.customer.phone);
-  const message = `Assalam-o-Alaikum ${order.customer.fullName}, your FAIQORA MED™ order #${order.id} status is now: ${order.status}. Thank you for shopping with us!`;
+  const trackingParts: string[] = [];
+  if (order.courierName?.trim()) {
+    trackingParts.push(`Courier: ${order.courierName.trim()}`);
+  }
+  if (order.trackingNumber?.trim()) {
+    trackingParts.push(`Tracking ID: ${order.trackingNumber.trim()}`);
+  }
+  const trackingSentence =
+    trackingParts.length > 0 ? ` ${trackingParts.join(" · ")}.` : "";
+  const message = `Assalam-o-Alaikum ${order.customer.fullName}, your FAIQORA MED™ order #${order.id} status is now: ${order.status}.${trackingSentence} Thank you for shopping with us!`;
   return `https://wa.me/${customerPhone}?text=${encodeURIComponent(message)}`;
 }

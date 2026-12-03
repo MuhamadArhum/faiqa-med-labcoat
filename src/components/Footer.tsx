@@ -1,14 +1,23 @@
 import { Heart, MessageCircle } from "lucide-react";
 import { BRAND_INFO, BUSINESS_WHATSAPP } from "../config";
-import { buildGeneralWhatsAppUrl } from "../utils/whatsapp";
+import { buildGeneralWhatsAppUrl, formatPKR } from "../utils/whatsapp";
 import { BrandLogo } from "./BrandLogo";
 
 interface FooterProps {
   onOpenTracking: () => void;
   onOpenAdmin: () => void;
+  whatsappNumber?: string;
+  freeDeliveryThresholdPKR?: number;
 }
 
-export function Footer({ onOpenTracking, onOpenAdmin }: FooterProps) {
+export function Footer({
+  onOpenTracking,
+  onOpenAdmin,
+  whatsappNumber,
+  freeDeliveryThresholdPKR = BRAND_INFO.freeDeliveryThresholdPKR,
+}: FooterProps) {
+  const resolvedWhatsapp = (whatsappNumber ?? "").trim() || BUSINESS_WHATSAPP;
+
   return (
     <footer className="no-print border-t border-[#5A1628]/10 bg-[#FAF6F7]">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -43,13 +52,13 @@ export function Footer({ onOpenTracking, onOpenAdmin }: FooterProps) {
                 Admin Order Portal
               </button>
               <a
-                href={buildGeneralWhatsAppUrl()}
+                href={buildGeneralWhatsAppUrl(resolvedWhatsapp)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 font-medium text-[#5A1628] hover:underline"
               >
                 <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                WhatsApp Atelier (+{BUSINESS_WHATSAPP})
+                WhatsApp Atelier (+{resolvedWhatsapp})
               </a>
             </div>
           </div>
@@ -58,7 +67,10 @@ export function Footer({ onOpenTracking, onOpenAdmin }: FooterProps) {
             <p className="font-semibold text-[#5A1628]">Atelier Promise</p>
             <p>Custom Pocket Embroidery (Doctor / Pharm-D Nameplates)</p>
             <p>Cash on Delivery &amp; Bank Transfer Nationwide</p>
-            <p>Complimentary Shipping on Orders Above Rs. 8,000</p>
+            <p>
+              Complimentary Shipping on Orders Above{" "}
+              {formatPKR(freeDeliveryThresholdPKR)}
+            </p>
           </div>
         </div>
 

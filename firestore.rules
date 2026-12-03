@@ -72,7 +72,7 @@ service cloud.firestore {
         && data.fabricNote is string && data.fabricNote.size() >= 1 && data.fabricNote.size() <= 140
         && data.colors is list && data.colors.size() >= 1 && data.colors.size() <= 6 && data.colors[0] is string
         && data.sizes is list && data.sizes.size() >= 1 && data.sizes.size() <= 8 && data.sizes[0] is string
-        && data.image is string && data.image.size() >= 1 && data.image.size() <= 500
+        && data.image is string && data.image.size() >= 1 && data.image.size() <= 150000
         && data.popularity is number && data.popularity >= 0 && data.popularity <= 1000
         && data.inStock is bool
         && (!('badge' in data) || (data.badge is string && data.badge.size() <= 40))
@@ -143,7 +143,7 @@ service cloud.firestore {
         && item.size in ['XS', 'S', 'M', 'L', 'XL']
         && item.embroidery is string && item.embroidery.size() <= 40
         && item.quantity is int && item.quantity >= 1 && item.quantity <= 50
-        && item.image is string && item.image.size() >= 1 && item.image.size() <= 500;
+        && item.image is string && item.image.size() >= 1 && item.image.size() <= 150000;
     }
 
     function isValidOrder(data, orderId) {
@@ -153,7 +153,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'customerUid', 'items', 'customer', 'subtotalPKR', 'discountPKR',
-          'promoCode', 'deliveryFeePKR', 'totalPKR', 'status', 'adminNote', 'createdAt', 'updatedAt'
+          'promoCode', 'deliveryFeePKR', 'totalPKR', 'status', 'adminNote',
+          'courierName', 'trackingNumber', 'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id == orderId && isValidOrderId(data.id)
         && (data.customerUid == null || (data.customerUid is string && isValidId(data.customerUid)))
@@ -167,6 +168,8 @@ service cloud.firestore {
         && data.totalPKR is number && data.totalPKR > 0 && data.totalPKR <= 5000000
         && data.status in ['Pending', 'Confirmed', 'In Embroidery/Tailoring', 'Dispatched', 'Delivered', 'Cancelled']
         && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300))
+        && (!('courierName' in data) || (data.courierName is string && data.courierName.size() <= 40))
+        && (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 60))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -189,7 +192,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'orderId', 'city', 'paymentMethod', 'status',
-          'totalPKR', 'itemCount', 'itemsSummary', 'createdAt', 'updatedAt'
+          'totalPKR', 'itemCount', 'itemsSummary', 'courierName', 'trackingNumber',
+          'createdAt', 'updatedAt'
         ])
         && data.orderId is string && data.orderId == orderId && isValidOrderId(data.orderId)
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
@@ -199,6 +203,8 @@ service cloud.firestore {
         && data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 100
         && data.itemsSummary is list && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 25
         && isValidTrackingItemMap(data.itemsSummary[0])
+        && (!('courierName' in data) || (data.courierName is string && data.courierName.size() <= 40))
+        && (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 60))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -223,6 +229,24 @@ service cloud.firestore {
         && data.label is string && data.label.size() >= 2 && data.label.size() <= 60
         && data.addedBy is string && data.addedBy.size() >= 2 && data.addedBy.size() <= 120
         && data.createdAt is timestamp;
+    }
+
+    function isValidStoreSettings(data, settingId) {
+      return settingId == 'storefront'
+        && data.keys().hasAll([
+          'whatsappNumber', 'freeDeliveryThresholdPKR', 'standardDeliveryFeePKR',
+          'bankTransferDetails', 'announcementText', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'whatsappNumber', 'freeDeliveryThresholdPKR', 'standardDeliveryFeePKR',
+          'bankTransferDetails', 'announcementText', 'updatedAt'
+        ])
+        && data.whatsappNumber is string && data.whatsappNumber.matches('^[0-9]{10,15}$')
+        && data.freeDeliveryThresholdPKR is number && data.freeDeliveryThresholdPKR >= 0 && data.freeDeliveryThresholdPKR <= 100000
+        && data.standardDeliveryFeePKR is number && data.standardDeliveryFeePKR >= 0 && data.standardDeliveryFeePKR <= 10000
+        && data.bankTransferDetails is string && data.bankTransferDetails.size() >= 4 && data.bankTransferDetails.size() <= 240
+        && data.announcementText is string && data.announcementText.size() <= 140
+        && data.updatedAt is timestamp;
     }
 
     // -------------------------------------------------------------------------
@@ -337,7 +361,7 @@ service cloud.firestore {
         && incoming().customerUid == existing().customerUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'courierName', 'trackingNumber', 'updatedAt'])
         && isAdmin();
 
       allow delete: if isEmailVerified() && isValidOrderId(orderId) && isAdmin();
@@ -361,7 +385,7 @@ service cloud.firestore {
         && incoming().orderId == existing().orderId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'courierName', 'trackingNumber', 'updatedAt'])
         && isAdmin();
 
       allow delete: if isEmailVerified() && isValidOrderId(orderId) && isAdmin();
@@ -410,6 +434,35 @@ service cloud.firestore {
         && isAdmin();
 
       allow delete: if isEmailVerified() && isValidId(adminUid) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      // Public single-doc get for dynamic WhatsApp, delivery fee, and bank details; zero PII
+      allow get: if settingId == 'storefront';
+      allow list: if false;
+
+      allow create: if isEmailVerified()
+        && settingId == 'storefront'
+        && isValidStoreSettings(incoming(), settingId)
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isEmailVerified()
+        && settingId == 'storefront'
+        && isValidStoreSettings(incoming(), settingId)
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'whatsappNumber', 'freeDeliveryThresholdPKR', 'standardDeliveryFeePKR',
+          'bankTransferDetails', 'announcementText', 'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isEmailVerified() && settingId == 'storefront' && isAdmin();
+    }
+
+    // Collection group query for Admin Analytics "Most Wishlisted Garments" demand insights
+    match /{path=**}/wishlist/{productId} {
+      allow list: if isAdmin();
     }
   }
 }

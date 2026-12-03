@@ -15,14 +15,17 @@ import { OrderTrackingModal } from "./components/OrderTrackingModal";
 import { ProductCatalog } from "./components/ProductCatalog";
 import { useFirebaseAuth } from "./context/FirebaseContext";
 import {
+  DEFAULT_STORE_SETTINGS,
   addAdminMemberInFirestore,
   deleteOrderInFirestore,
   deleteProductInFirestore,
   deletePromoCodeInFirestore,
+  fetchWishlistDemandSummary,
   lookupPromoCodeFromFirestore,
   placeOrderInFirestore,
   removeAdminMemberInFirestore,
   removeWishlistItemInFirestore,
+  saveStoreSettingsInFirestore,
   saveWishlistItemInFirestore,
   seedSampleOrdersToFirestore,
   seedStarterCatalogToFirestore,
@@ -31,6 +34,7 @@ import {
   subscribeOrders,
   subscribeProducts,
   subscribePromoCodes,
+  subscribeStoreSettings,
   subscribeUserProfile,
   subscribeWishlist,
   toggleProductStockInFirestore,
@@ -51,6 +55,7 @@ import type {
   Product,
   PromoCodeRule,
   SortOption,
+  StoreSettings,
   UserProfile,
   WishlistItem,
 } from "./types";
@@ -85,6 +90,9 @@ export default function App() {
   } | null>(null);
   const [promoCodes, setPromoCodes] = useState<PromoCodeRule[]>([]);
   const [adminMembers, setAdminMembers] = useState<AdminMember[]>([]);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(
+    DEFAULT_STORE_SETTINGS
+  );
 
   const [cart, setCart] = useState<CartItem[]>(() => loadCart());
   const [promoCode, setPromoCode] = useState<string | null>(() => loadPromo());
@@ -119,13 +127,17 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   };
 
-  // Subscribe strictly to live Firestore `/products`
+  // Subscribe strictly to live Firestore `/products` & `/settings/storefront`
   useEffect(() => {
-    const unsub = subscribeProducts((list) => {
+    const unsubProducts = subscribeProducts((list) => {
       setProducts(list);
       setProductsLoading(false);
     });
-    return () => unsub();
+    const unsubSettings = subscribeStoreSettings(setStoreSettings);
+    return () => {
+      unsubProducts();
+      unsubSettings();
+    };
   }, []);
 
   // Subscribe to signed-in customer's saved profile, wishlist & My Orders
@@ -212,7 +224,16 @@ export default function App() {
     saveRecentOrderIds(recentOrderIds);
   }, [recentOrderIds]);
 
-  const cartTotals = calculateCartTotals(cart, promoCode, activePromoRule);
+  const deliveryConfig = {
+    freeDeliveryThresholdPKR: storeSettings.freeDeliveryThresholdPKR,
+    standardDeliveryFeePKR: storeSettings.standardDeliveryFeePKR,
+  };
+  const cartTotals = calculateCartTotals(
+    cart,
+    promoCode,
+    activePromoRule,
+    deliveryConfig
+  );
 
   const handleAddToCart = ({
     product,
@@ -296,6 +317,7 @@ export default function App() {
       promoCode,
       promoRule: activePromoRule,
       customerUid: user?.uid ?? null,
+      deliveryConfig,
     });
     setRecentOrderIds((prev) => [
       created.id,
@@ -372,6 +394,13 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#1E191B]">
+      {activeView === "storefront" &&
+        storeSettings.announcementText.trim().length > 0 && (
+          <div className="no-print bg-[#5A1628] px-4 py-2 text-center text-xs font-medium tracking-wide text-[#F8ECEF]">
+            {storeSettings.announcementText}
+          </div>
+        )}
+
       <Header
         activeView={activeView}
         onChangeView={handleViewChange}
@@ -399,7 +428,10 @@ export default function App() {
       <main className="flex-1">
         {activeView === "storefront" ? (
           <>
-            <Hero />
+            <Hero
+              whatsappNumber={storeSettings.whatsappNumber}
+              freeDeliveryThresholdPKR={storeSettings.freeDeliveryThresholdPKR}
+            />
             <ProductCatalog
               products={products}
               loading={productsLoading}
@@ -418,6 +450,7 @@ export default function App() {
               }
               onAddToCart={handleAddToCart}
               onOpenAdmin={() => handleViewChange("admin")}
+              whatsappNumber={storeSettings.whatsappNumber}
             />
           </>
         ) : !isAdmin || !user ? (
@@ -432,6 +465,7 @@ export default function App() {
             products={products}
             promoCodes={promoCodes}
             adminMembers={adminMembers}
+            storeSettings={storeSettings}
             onUpdateOrder={(orderId, updates) =>
               updateOrderInFirestore(orderId, updates)
             }
@@ -457,6 +491,10 @@ export default function App() {
               })
             }
             onRemoveAdminMember={(uid) => removeAdminMemberInFirestore(uid)}
+            onSaveStoreSettings={(settings) =>
+              saveStoreSettingsInFirestore(settings)
+            }
+            onFetchWishlistSummary={() => fetchWishlistDemandSummary()}
             onSeedStarterCatalog={() => seedStarterCatalogToFirestore()}
             onSeedSampleOrders={() => seedSampleOrdersToFirestore()}
             onSignOut={async () => {
@@ -471,6 +509,8 @@ export default function App() {
       <Footer
         onOpenTracking={() => openTrackingWithId("")}
         onOpenAdmin={() => handleViewChange("admin")}
+        whatsappNumber={storeSettings.whatsappNumber}
+        freeDeliveryThresholdPKR={storeSettings.freeDeliveryThresholdPKR}
       />
 
       <CartDrawer
@@ -479,6 +519,7 @@ export default function App() {
         items={cart}
         promoCode={promoCode}
         promoRule={activePromoRule}
+        storeSettings={storeSettings}
         userEmail={user?.email}
         userDisplayName={user?.displayName}
         savedProfile={userProfile}
@@ -525,6 +566,7 @@ export default function App() {
               ?.scrollIntoView({ behavior: "smooth" });
           }}
           onTrackOrder={(orderId) => openTrackingWithId(orderId)}
+          whatsappNumber={storeSettings.whatsappNumber}
         />
       )}
 
@@ -533,9 +575,10 @@ export default function App() {
         onClose={() => setTrackingOpen(false)}
         recentOrderIds={trackedOrderHints}
         initialOrderId={trackingOrderId}
+        whatsappNumber={storeSettings.whatsappNumber}
       />
 
-      <FloatingWhatsApp />
+      <FloatingWhatsApp whatsappNumber={storeSettings.whatsappNumber} />
     </div>
   );
 }

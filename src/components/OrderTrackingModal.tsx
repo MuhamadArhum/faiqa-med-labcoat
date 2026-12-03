@@ -16,6 +16,7 @@ interface OrderTrackingModalProps {
   onClose: () => void;
   recentOrderIds: string[];
   initialOrderId?: string;
+  whatsappNumber?: string;
 }
 
 const PROGRESS_STEPS: OrderStatus[] = [
@@ -31,6 +32,7 @@ export function OrderTrackingModal({
   onClose,
   recentOrderIds,
   initialOrderId = "",
+  whatsappNumber,
 }: OrderTrackingModalProps) {
   const [queryId, setQueryId] = useState(initialOrderId);
   const [searchedId, setSearchedId] = useState("");
@@ -203,6 +205,16 @@ export function OrderTrackingModal({
                   Destination: {matchedOrder.city} · {matchedOrder.itemCount}{" "}
                   {matchedOrder.itemCount === 1 ? "garment" : "garments"}
                 </p>
+                {(matchedOrder.courierName || matchedOrder.trackingNumber) && (
+                  <p className="font-mono-num mt-1 inline-flex items-center gap-1.5 rounded-md border border-[#5A1628]/20 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#5A1628]">
+                    <span>
+                      Courier: {matchedOrder.courierName || "Assigned"}
+                    </span>
+                    {matchedOrder.trackingNumber && (
+                      <span>· Tracking: {matchedOrder.trackingNumber}</span>
+                    )}
+                  </p>
+                )}
               </div>
               <span className="rounded-md bg-[#5A1628] px-3 py-1 text-xs font-semibold text-white">
                 {matchedOrder.status}
@@ -289,7 +301,7 @@ export function OrderTrackingModal({
 
             <div className="flex justify-end">
               <a
-                href={buildSupportWhatsAppUrl()}
+                href={buildSupportWhatsAppUrl(whatsappNumber)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#5A1628]/25 bg-[#F8ECEF] px-4 py-2 text-xs font-semibold text-[#5A1628] hover:bg-[#F3DCE2]"

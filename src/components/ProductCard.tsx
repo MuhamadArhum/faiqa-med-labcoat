@@ -21,6 +21,7 @@ interface ProductCardProps {
   product: Product;
   isWishlisted?: boolean;
   wishlistBusy?: boolean;
+  whatsappNumber?: string;
   onToggleWishlist?: (
     product: Product,
     preferredColor: GarmentColor,
@@ -38,6 +39,7 @@ export function ProductCard({
   product,
   isWishlisted = false,
   wishlistBusy = false,
+  whatsappNumber,
   onToggleWishlist,
   onAddToCart,
 }: ProductCardProps) {
@@ -87,6 +89,7 @@ export function ProductCard({
     color: selectedColor,
     embroidery: formattedEmbroidery,
     pricePKR: product.pricePKR,
+    whatsappNumber,
   });
 
   const showLivePreview = previewExpanded || embroidery.trim().length > 0;
