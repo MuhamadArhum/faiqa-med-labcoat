@@ -3,6 +3,9 @@ import type {
   CartItem,
   CategoryFilter,
   CustomerDetails,
+  EmbroideryFontStyle,
+  EmbroideryThreadColor,
+  GarmentColor,
   Order,
   OrderMetrics,
   OrderStatus,
@@ -251,4 +254,48 @@ export function createCartItemId(
 ): string {
   const cleanEmb = embroidery.trim().toLowerCase();
   return `${productId}__${color}__${size}__${cleanEmb}`;
+}
+
+export function getDefaultThreadForCoatColor(
+  coatColor: GarmentColor
+): EmbroideryThreadColor {
+  return coatColor === "Burgundy" || coatColor === "Navy"
+    ? "Gold"
+    : "Burgundy";
+}
+
+export function parseEmbroideryLines(rawText: string): {
+  primary: string;
+  secondary: string | null;
+} {
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return { primary: "", secondary: null };
+  }
+  const match = /^([^/|·]+)\s*[/|·]\s*(.+)$/.exec(trimmed);
+  if (match) {
+    return {
+      primary: match[1].trim(),
+      secondary: match[2].trim() || null,
+    };
+  }
+  return { primary: trimmed, secondary: null };
+}
+
+export function formatEmbroiderySpec(
+  rawText: string,
+  threadColor: EmbroideryThreadColor,
+  fontStyle: EmbroideryFontStyle
+): string {
+  const clean = rawText.trim();
+  if (!clean) return "";
+  const suffix = ` [${threadColor}/${fontStyle}]`;
+  if (clean.length + suffix.length <= 40) {
+    return `${clean}${suffix}`;
+  }
+  const shortSuffix = ` [${threadColor}]`;
+  if (clean.length + shortSuffix.length <= 40) {
+    return `${clean}${shortSuffix}`;
+  }
+  return clean.slice(0, 40);
 }

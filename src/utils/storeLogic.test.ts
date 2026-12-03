@@ -5,7 +5,10 @@ import {
   computeOrderMetrics,
   filterAndSortProducts,
   filterOrders,
+  formatEmbroiderySpec,
   generateNextOrderId,
+  getDefaultThreadForCoatColor,
+  parseEmbroideryLines,
   validateCheckoutForm,
   validatePromoCode,
 } from "./storeLogic";
@@ -140,4 +143,45 @@ test("validateCheckoutForm flags empty required fields", () => {
   assert.ok(errors.phone);
   assert.ok(errors.city);
   assert.ok(errors.address);
+});
+
+test("embroidery helpers split lines, pick contrasting thread, and respect 40-char limit", () => {
+  assert.deepEqual(parseEmbroideryLines("  "), { primary: "", secondary: null });
+  assert.deepEqual(parseEmbroideryLines("Dr. Ayesha / Pharm-D"), {
+    primary: "Dr. Ayesha",
+    secondary: "Pharm-D",
+  });
+  assert.deepEqual(parseEmbroideryLines("Dr. Sara | MBBS"), {
+    primary: "Dr. Sara",
+    secondary: "MBBS",
+  });
+  assert.deepEqual(parseEmbroideryLines("Dr. Hamza"), {
+    primary: "Dr. Hamza",
+    secondary: null,
+  });
+
+  assert.equal(getDefaultThreadForCoatColor("Burgundy"), "Gold");
+  assert.equal(getDefaultThreadForCoatColor("Navy"), "Gold");
+  assert.equal(getDefaultThreadForCoatColor("White"), "Burgundy");
+  assert.equal(getDefaultThreadForCoatColor("Blush"), "Burgundy");
+
+  assert.equal(formatEmbroiderySpec("   ", "Gold", "Serif"), "");
+  assert.equal(
+    formatEmbroiderySpec("Dr. Ayesha / Pharm-D", "Gold", "Serif"),
+    "Dr. Ayesha / Pharm-D [Gold/Serif]"
+  );
+  const medium = formatEmbroiderySpec(
+    "Dr. Ayesha Siddiqui / Pharm-D",
+    "Gold",
+    "Serif"
+  );
+  assert.equal(medium, "Dr. Ayesha Siddiqui / Pharm-D [Gold]");
+  assert.ok(medium.length <= 40);
+
+  const longest = formatEmbroiderySpec(
+    "Dr. Muhammad Arhum Farooq MBBS Pharm-D",
+    "Burgundy",
+    "Block"
+  );
+  assert.ok(longest.length <= 40);
 });

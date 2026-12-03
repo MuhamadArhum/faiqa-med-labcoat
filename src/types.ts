@@ -9,6 +9,10 @@ export type GarmentColor = "White" | "Burgundy" | "Blush" | "Navy";
 
 export type GarmentSize = "XS" | "S" | "M" | "L" | "XL";
 
+export type EmbroideryThreadColor = "Burgundy" | "Gold" | "Navy" | "White";
+
+export type EmbroideryFontStyle = "Serif" | "Block";
+
 export type SortOption = "popular" | "price-asc" | "price-desc";
 
 export type PaymentMethod = "Cash on Delivery" | "Bank Transfer";
